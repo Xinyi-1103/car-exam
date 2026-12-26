@@ -6,8 +6,16 @@ import {
   createSampleJsonContent,
 } from "./importer.js";
 import {
+  loadSyncConfig,
+  clearSyncConfig,
+  connectAndSync,
+  pullFromGist,
+  pushToGist,
+} from "./sync.js";
+import {
   loadState,
   saveState,
+  applySyncedState,
   recordPracticeAnswer,
   recordExamResult,
   removeWrongId,
@@ -43,6 +51,11 @@ let lastExamReview = null; // { questions, answers, score, correct, total, passe
 
 // Wrong Book drill state
 let wrongDrill = null; // { ids, index, selected }
+
+// Cloud sync state
+let syncCfg = loadSyncConfig();
+let syncDebounceTimer = null;
+let isApplyingRemote = false;
 
 const VALID_TABS = ["dashboard", "practice", "exam", "bank"];
 
@@ -933,6 +946,74 @@ function handleQuestionImportText(rawText, fileName = "") {
   }
 }
 
+function renderSyncStatus(statusLabel = null) {
+  const tagEl = document.getElementById("sync-status-tag");
+  const tokenInput = document.getElementById("sync-token-input");
+  const connectBtn = document.getElementById("sync-connect-btn");
+  const syncNowBtn = document.getElementById("sync-now-btn");
+  const disconnectBtn = document.getElementById("sync-disconnect-btn");
+
+  const connected = Boolean(syncCfg.token);
+  if (statusLabel) {
+    tagEl.textContent = statusLabel;
+  } else if (connected) {
+    const timeStr = syncCfg.lastSyncedAt
+      ? new Date(syncCfg.lastSyncedAt).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" })
+      : "";
+    tagEl.textContent = timeStr ? `已同步 ${timeStr}` : "已連線";
+  } else {
+    tagEl.textContent = "未啟用";
+  }
+
+  if (connected && !tokenInput.value) {
+    tokenInput.value = syncCfg.token;
+  }
+  connectBtn.hidden = connected;
+  syncNowBtn.hidden = !connected;
+  disconnectBtn.hidden = !connected;
+}
+
+async function backgroundPullSync() {
+  if (!syncCfg.token) return;
+  try {
+    renderSyncStatus("同步中…");
+    const pulled = await pullFromGist(syncCfg);
+    if (pulled && pulled.state) {
+      const remoteUpdated = Number(pulled.state.updatedAt) || 0;
+      const localUpdated = Number(appState.updatedAt) || 0;
+      if (remoteUpdated > localUpdated) {
+        isApplyingRemote = true;
+        appState = applySyncedState(pulled.state);
+        isApplyingRemote = false;
+        rebuildPracticeList(false);
+        renderStats();
+        renderWarmupQuestion();
+        if (getTabFromHash() === "bank") renderWrongBook();
+        if (getTabFromHash() === "exam" && !examSession) renderExamView();
+      }
+      syncCfg = { ...syncCfg, gistId: pulled.gistId, lastSyncedAt: Date.now() };
+    }
+    renderSyncStatus();
+  } catch {
+    renderSyncStatus("同步待重試");
+  }
+}
+
+function scheduleBackgroundPush(latestState) {
+  if (!syncCfg.token || isApplyingRemote) return;
+  if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
+  renderSyncStatus("待同步…");
+  syncDebounceTimer = window.setTimeout(async () => {
+    try {
+      renderSyncStatus("同步中…");
+      syncCfg = await pushToGist(syncCfg, latestState);
+      renderSyncStatus();
+    } catch {
+      renderSyncStatus("同步失敗");
+    }
+  }, 1500);
+}
+
 /* ==================== Initialization ==================== */
 
 function init() {
@@ -1171,6 +1252,79 @@ function init() {
     }
   });
 
+  // Cloud Sync controls (GitHub Secret Gist)
+  document.getElementById("sync-connect-btn").addEventListener("click", async () => {
+    const token = document.getElementById("sync-token-input").value.trim();
+    if (!token) {
+      showBanner("sync-feedback", "請先貼上你的 GitHub Token。", true);
+      return;
+    }
+    try {
+      renderSyncStatus("連線中…");
+      const res = await connectAndSync(token, appState);
+      syncCfg = res.cfg;
+      if (res.direction === "pulled") {
+        isApplyingRemote = true;
+        appState = applySyncedState(res.state);
+        isApplyingRemote = false;
+        rebuildPracticeList(false);
+        renderStats();
+        renderWarmupQuestion();
+        renderWrongBook();
+        showBanner("sync-feedback", "已連線並從雲端同步最新學習進度！之後答題會自動同步。", false);
+      } else {
+        showBanner("sync-feedback", "已建立雲端私密同步筆記並上傳目前進度！在另一台裝置貼上同一組 Token 即可自動同步。", false);
+      }
+      renderSyncStatus();
+    } catch (err) {
+      renderSyncStatus("未啟用");
+      showBanner("sync-feedback", err.message, true);
+    }
+  });
+
+  document.getElementById("sync-now-btn").addEventListener("click", async () => {
+    if (!syncCfg.token) return;
+    try {
+      renderSyncStatus("同步中…");
+      const res = await connectAndSync(syncCfg.token, appState);
+      syncCfg = res.cfg;
+      if (res.direction === "pulled") {
+        isApplyingRemote = true;
+        appState = applySyncedState(res.state);
+        isApplyingRemote = false;
+        rebuildPracticeList(false);
+        renderStats();
+        renderWarmupQuestion();
+        renderWrongBook();
+        showBanner("sync-feedback", "已從雲端拉取最新進度。", false);
+      } else {
+        showBanner("sync-feedback", "已將目前進度同步至雲端。", false);
+      }
+      renderSyncStatus();
+    } catch (err) {
+      renderSyncStatus("同步失敗");
+      showBanner("sync-feedback", err.message, true);
+    }
+  });
+
+  document.getElementById("sync-disconnect-btn").addEventListener("click", () => {
+    clearSyncConfig();
+    syncCfg = loadSyncConfig();
+    document.getElementById("sync-token-input").value = "";
+    renderSyncStatus();
+    showBanner("sync-feedback", "已中斷本機雲端同步（本機與雲端的進度都仍保留）。", false);
+  });
+
+  window.addEventListener("exam-state-changed", (e) => {
+    scheduleBackgroundPush(e.detail);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      backgroundPullSync();
+    }
+  });
+
   // Global keyboard shortcuts
   window.addEventListener("keydown", (e) => {
     if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
@@ -1209,6 +1363,8 @@ function init() {
   switchTab(getTabFromHash());
   renderStats();
   renderWarmupQuestion();
+  renderSyncStatus();
+  backgroundPullSync();
 }
 
 init();

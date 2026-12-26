@@ -12,6 +12,7 @@ function getTodayKey() {
 }
 
 const DEFAULT_STATE = {
+  updatedAt: 0,
   examDate: getDefaultExamDate(),
   dailyGoal: 30,
   answeredTotal: 0,
@@ -35,12 +36,20 @@ export function loadState() {
   }
 }
 
-export function saveState(state) {
+export function saveState(state, { touchTimestamp = true } = {}) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const payload = touchTimestamp ? { ...state, updatedAt: Date.now() } : state;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    window.dispatchEvent(new CustomEvent("exam-state-changed", { detail: payload }));
   } catch {
     // 忽略隱私模式或空間不足錯誤
   }
+}
+
+export function applySyncedState(remoteState) {
+  const merged = { ...structuredClone(DEFAULT_STATE), ...remoteState };
+  saveState(merged, { touchTimestamp: false });
+  return merged;
 }
 
 export function recordPracticeAnswer(state, questionId, isCorrect) {

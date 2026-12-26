@@ -479,19 +479,36 @@
           <div class="feedback-banner" id="import-feedback" hidden role="status" aria-live="polite"></div>
         </article>
 
-        <aside class="sheet sheet--muted" aria-label="官方題庫取得與進度備份">
-          <h2>公路局官方題庫與備份</h2>
+        <aside class="sheet sheet--muted" aria-label="雲端自動同步與進度備份">
+          <div class="bank-header">
+            <h2>手機電腦雲端自動同步</h2>
+            <span class="tag" id="sync-status-tag">未啟用</span>
+          </div>
+
           <div class="stack-sm">
-            <p class="hint-text">你可以從交通部公路局監理服務網下載最新汽車筆試題庫檔案，並使用本專案附帶的轉換腳本（tools/convert_thb_pdf.py）轉成可匯入檔案，輕鬆擴充到完整 1,100 題。</p>
+            <p class="hint-text">使用你的 GitHub 帳號私密筆記（Secret Gist）自動同步進度。在電腦和手機各貼一次同一組 Token，之後每次答題都會背景自動同步，不用下載檔案。</p>
+
+            <label class="field">
+              <span class="field__label">GitHub Token（僅需勾選 gist 權限，僅存在此裝置）</span>
+              <input class="input" type="password" id="sync-token-input" placeholder="貼上 ghp_ 開頭的 Token" autocomplete="off">
+            </label>
+
+            <div class="nav-btn-group">
+              <button class="btn btn--primary" type="button" id="sync-connect-btn">啟用並立即同步</button>
+              <button class="btn" type="button" id="sync-now-btn" hidden>手動同步一次</button>
+              <button class="btn btn--ghost" type="button" id="sync-disconnect-btn" hidden>中斷同步</button>
+            </div>
+
+            <div class="feedback-banner" id="sync-feedback" hidden role="status" aria-live="polite"></div>
 
             <div class="field" style="padding-top: var(--space-sm); border-top: var(--rule-hair) solid var(--color-rule)">
-              <span class="field__label">本機學習進度備份與還原</span>
-              <p class="hint-text">換電腦或清瀏覽器前，可先把考試日、錯題本、收藏與自訂題庫打包下載。</p>
+              <span class="field__label">手動備份與還原（選用）</span>
+              <p class="hint-text">官方題庫轉換腳本位於 tools/convert_thb_pdf.py；需要離線備份時也可手動匯出。</p>
             </div>
 
             <div class="nav-btn-group">
-              <button class="btn" type="button" id="export-backup-btn">匯出學習進度備份</button>
-              <label class="btn" for="restore-backup-input">還原學習進度</label>
+              <button class="btn" type="button" id="export-backup-btn">匯出進度備份</button>
+              <label class="btn" for="restore-backup-input">還原進度備份</label>
               <input class="visually-hidden" type="file" id="restore-backup-input" accept=".json">
             </div>
 
