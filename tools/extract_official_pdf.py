@@ -117,9 +117,9 @@ def extract_all():
                 if not non_empty:
                     continue
 
-                # 跳過表頭列
+                # 跳過表頭列（包含被拆成兩列的「答」「案」）
                 joined_head = "".join(non_empty[:2]).replace("\n", "")
-                if "題號" in joined_head or "答案" in joined_head:
+                if "題號" in joined_head or "答案" in joined_head or non_empty in (["案"], ["答"]):
                     continue
 
                 # 檢查第一格是否為純題號數字
