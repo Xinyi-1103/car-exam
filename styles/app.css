@@ -636,13 +636,29 @@ body {
 /* Sign graphic container */
 .sign-stage {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
+  gap: var(--space-sm);
   padding: var(--space-md) var(--space-lg);
   margin-bottom: var(--space-md);
   border-radius: var(--radius-inner);
   background: var(--color-paper);
   border: var(--rule-hair) solid var(--color-rule);
+}
+
+.question-img {
+  max-height: 150px;
+  width: auto;
+  border-radius: var(--radius-clip);
+  object-fit: contain;
+}
+
+.option-img {
+  max-height: 76px;
+  width: auto;
+  border-radius: var(--radius-clip);
+  object-fit: contain;
 }
 
 /* Question meta & bookmark */

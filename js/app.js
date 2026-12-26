@@ -30,6 +30,7 @@ import {
 } from "./store.js";
 
 let appState = loadState();
+let officialQuestions = [];
 
 // Warmup state (Dashboard)
 let warmupIndex = 0;
@@ -60,7 +61,57 @@ let isApplyingRemote = false;
 const VALID_TABS = ["dashboard", "practice", "exam", "bank"];
 
 function getAllQuestions() {
-  return [...BUILTIN_QUESTIONS, ...(appState.customQuestions || [])];
+  const base =
+    officialQuestions.length > 0
+      ? [
+          ...officialQuestions,
+          ...BUILTIN_QUESTIONS.filter((q) => q.type === "scenario"),
+        ]
+      : BUILTIN_QUESTIONS;
+  return [...base, ...(appState.customQuestions || [])];
+}
+
+function getExplanationText(q) {
+  if (q.explanation) return q.explanation;
+  const numPart = q.number ? `公路局官方題庫第 ${q.number} 題（${q.category}）。` : `分類：${q.category}。`;
+  return `${numPart}正確答案為選項 ${q.answer + 1}：${q.options[q.answer]}`;
+}
+
+function renderMediaStage(stageEl, q) {
+  if (!stageEl) return;
+  if (q.image) {
+    const imgs = [q.image, ...(q.extraImages || [])];
+    stageEl.innerHTML = imgs
+      .map((src) => `<img class="question-img" src="${src}" alt="題目圖示" loading="lazy">`)
+      .join("");
+    stageEl.hidden = false;
+  } else if (q.signKey) {
+    stageEl.innerHTML = renderSignMarkup(q.signKey);
+    stageEl.hidden = false;
+  } else {
+    stageEl.innerHTML = "";
+    stageEl.hidden = true;
+  }
+}
+
+function appendOptionContent(btn, q, idx, optText) {
+  const keySpan = document.createElement("span");
+  keySpan.className = "option-btn__key";
+  keySpan.textContent = String(idx + 1);
+  btn.appendChild(keySpan);
+
+  if (q.optionImages && q.optionImages[idx]) {
+    const img = document.createElement("img");
+    img.className = "option-img";
+    img.src = q.optionImages[idx];
+    img.alt = `選項 ${idx + 1} 圖示`;
+    img.loading = "lazy";
+    btn.appendChild(img);
+  } else {
+    const textSpan = document.createElement("span");
+    textSpan.textContent = optText;
+    btn.appendChild(textSpan);
+  }
 }
 
 function getQuestionMap() {
@@ -177,7 +228,10 @@ function renderWarmupQuestion() {
   const all = getAllQuestions();
   const q = all[warmupIndex % all.length];
   document.getElementById("warmup-category").textContent = q.category;
-  document.getElementById("warmup-counter").textContent = `暖身題 ${warmupIndex + 1} / ${all.length}`;
+  document.getElementById("warmup-counter").textContent = q.number
+    ? `官方第 ${q.number} 題`
+    : `暖身題 ${warmupIndex + 1} / ${all.length}`;
+  renderMediaStage(document.getElementById("warmup-sign-stage"), q);
   document.getElementById("warmup-stem").textContent = q.question;
 
   const listEl = document.getElementById("warmup-options");
@@ -194,14 +248,7 @@ function renderWarmupQuestion() {
       else if (idx === warmupSelected && idx !== q.answer) btn.classList.add("is-wrong");
     }
 
-    const keySpan = document.createElement("span");
-    keySpan.className = "option-btn__key";
-    keySpan.textContent = String(idx + 1);
-
-    const textSpan = document.createElement("span");
-    textSpan.textContent = optText;
-
-    btn.append(keySpan, textSpan);
+    appendOptionContent(btn, q, idx, optText);
     btn.addEventListener("click", () => handleWarmupAnswer(idx));
     listEl.appendChild(btn);
   });
@@ -212,7 +259,7 @@ function renderWarmupQuestion() {
     document.getElementById("warmup-exp-title").textContent = isCorrect
       ? `答對了！正確答案為選項 ${q.answer + 1}`
       : `答錯了，正確答案為選項 ${q.answer + 1}（已自動收錄至錯題本）`;
-    document.getElementById("warmup-exp-body").textContent = q.explanation;
+    document.getElementById("warmup-exp-body").textContent = getExplanationText(q);
     expBox.hidden = false;
   } else {
     expBox.hidden = true;
@@ -244,6 +291,8 @@ function rebuildPracticeList(resetSession = true) {
 
   if (practiceCategory === "已收藏") {
     filtered = all.filter((q) => appState.bookmarkIds.includes(q.id));
+  } else if (practiceCategory === "圖示標誌題") {
+    filtered = all.filter((q) => Boolean(q.image || q.optionImages || q.signKey));
   } else if (practiceCategory !== "全部") {
     filtered = all.filter((q) => q.category === practiceCategory);
   }
@@ -268,10 +317,8 @@ function rebuildPracticeList(resetSession = true) {
 function renderCategoryChips() {
   const container = document.getElementById("practice-category-chips");
   const all = getAllQuestions();
-  const extraCats = Array.from(
-    new Set(all.map((q) => q.category).filter((c) => !CATEGORIES.includes(c)))
-  );
-  const allCats = [...CATEGORIES, ...extraCats];
+  const allCats = Array.from(new Set(all.map((q) => q.category)));
+  const signCount = all.filter((q) => Boolean(q.image || q.optionImages || q.signKey)).length;
   const chipDefs = [
     { key: "全部", label: "全部題目", count: all.length },
     ...allCats.map((cat) => ({
@@ -279,6 +326,7 @@ function renderCategoryChips() {
       label: cat,
       count: all.filter((q) => q.category === cat).length,
     })),
+    { key: "圖示標誌題", label: "圖示標誌題", count: signCount },
     { key: "已收藏", label: "已收藏", count: appState.bookmarkIds.length },
   ];
 
@@ -344,16 +392,11 @@ function renderPracticeQuestion() {
   bmBtn.setAttribute("aria-pressed", String(isBookmarked));
   document.getElementById("practice-bookmark-label").textContent = isBookmarked ? "已收藏" : "收藏";
 
-  const signStage = document.getElementById("practice-sign-stage");
-  if (q.signKey) {
-    signStage.innerHTML = renderSignMarkup(q.signKey);
-    signStage.hidden = false;
-  } else {
-    signStage.innerHTML = "";
-    signStage.hidden = true;
-  }
+  renderMediaStage(document.getElementById("practice-sign-stage"), q);
 
-  document.getElementById("practice-stem").textContent = q.question;
+  document.getElementById("practice-stem").textContent = q.number
+    ? `【第 ${q.number} 題】${q.question}`
+    : q.question;
 
   const optContainer = document.getElementById("practice-options");
   optContainer.innerHTML = "";
@@ -369,14 +412,7 @@ function renderPracticeQuestion() {
       else if (idx === selected && idx !== q.answer) btn.classList.add("is-wrong");
     }
 
-    const keySpan = document.createElement("span");
-    keySpan.className = "option-btn__key";
-    keySpan.textContent = String(idx + 1);
-
-    const textSpan = document.createElement("span");
-    textSpan.textContent = optText;
-
-    btn.append(keySpan, textSpan);
+    appendOptionContent(btn, q, idx, optText);
     btn.addEventListener("click", () => handlePracticeAnswer(idx));
     optContainer.appendChild(btn);
   });
@@ -387,7 +423,7 @@ function renderPracticeQuestion() {
     document.getElementById("practice-exp-title").textContent = isCorrect
       ? `答對了！正確答案為選項 ${q.answer + 1}`
       : `答錯了，正確答案為選項 ${q.answer + 1}（已自動收錄至錯題本）`;
-    document.getElementById("practice-exp-body").textContent = q.explanation;
+    document.getElementById("practice-exp-body").textContent = getExplanationText(q);
     expBox.hidden = false;
   } else {
     expBox.hidden = true;
@@ -572,14 +608,7 @@ function renderExamRunning() {
   flagBtn.setAttribute("aria-pressed", String(isFlagged));
   flagBtn.querySelector("span").textContent = isFlagged ? "已標記待檢查" : "標記待檢查";
 
-  const signStage = document.getElementById("exam-sign-stage");
-  if (q.signKey) {
-    signStage.innerHTML = renderSignMarkup(q.signKey);
-    signStage.hidden = false;
-  } else {
-    signStage.innerHTML = "";
-    signStage.hidden = true;
-  }
+  renderMediaStage(document.getElementById("exam-sign-stage"), q);
 
   document.getElementById("exam-q-stem").textContent = q.question;
 
@@ -593,14 +622,7 @@ function renderExamRunning() {
     btn.className = "option-btn";
     if (chosen === idx) btn.classList.add("is-selected");
 
-    const keySpan = document.createElement("span");
-    keySpan.className = "option-btn__key";
-    keySpan.textContent = String(idx + 1);
-
-    const textSpan = document.createElement("span");
-    textSpan.textContent = optText;
-
-    btn.append(keySpan, textSpan);
+    appendOptionContent(btn, q, idx, optText);
     btn.addEventListener("click", () => selectExamOption(idx));
     optContainer.appendChild(btn);
   });
@@ -728,16 +750,26 @@ function renderExamResult() {
     const chosenText = chosen !== undefined ? `選項 ${chosen + 1}：${q.options[chosen]}` : "未作答";
     const correctText = `選項 ${q.answer + 1}：${q.options[q.answer]}`;
 
+    const mediaHtml = q.image
+      ? `<div class="sign-stage"><img class="question-img" src="${q.image}" alt="題目圖示" loading="lazy"></div>`
+      : q.optionImages
+        ? `<div class="sign-stage">${q.optionImages
+            .map((src, i) => `<span>(${i + 1})<img class="option-img" src="${src}" alt="選項 ${i + 1}" loading="lazy"></span>`)
+            .join("")}</div>`
+        : q.signKey
+          ? `<div class="sign-stage">${renderSignMarkup(q.signKey)}</div>`
+          : "";
+
     div.innerHTML = `
       <div class="review-item__head">
         <span class="tag">${q.category} · 第 ${num} 題</span>
         <span class="status-pill ${isCorrect ? "status-pill--pass" : "status-pill--fail"}">${isCorrect ? "答對" : "答錯"}</span>
       </div>
-      ${q.signKey ? `<div class="sign-stage">${renderSignMarkup(q.signKey)}</div>` : ""}
+      ${mediaHtml}
       <div class="review-item__stem">${q.question}</div>
       <div class="review-item__meta">你的作答：${chosenText}</div>
       <div class="review-item__meta"><strong>正確答案：${correctText}</strong></div>
-      <div class="review-item__exp">詳解：${q.explanation}</div>
+      <div class="review-item__exp">說明：${getExplanationText(q)}</div>
     `;
     listEl.appendChild(div);
   });
@@ -749,10 +781,11 @@ function renderWrongBook() {
   const qMap = getQuestionMap();
   const validWrongIds = appState.wrongIds.filter((id) => qMap.has(id));
   const customCount = (appState.customQuestions || []).length;
-  const totalCount = BUILTIN_QUESTIONS.length + customCount;
+  const builtinTotal = getAllQuestions().length - customCount;
+  const totalCount = builtinTotal + customCount;
 
   document.getElementById("bank-count-summary").textContent =
-    `目前題庫：內建 ${BUILTIN_QUESTIONS.length} 題，自訂匯入 ${customCount} 題，共 ${totalCount} 題。`;
+    `目前題庫：官方內建 ${builtinTotal} 題，自訂匯入 ${customCount} 題，共 ${totalCount} 題。`;
   document.getElementById("clear-custom-bank-btn").disabled = customCount === 0;
 
   document.getElementById("wrong-book-summary").textContent =
@@ -791,15 +824,25 @@ function renderWrongBook() {
     const q = qMap.get(id);
     const item = document.createElement("div");
     item.className = "review-item";
+    const mediaHtml = q.image
+      ? `<div class="sign-stage"><img class="question-img" src="${q.image}" alt="題目圖示" loading="lazy"></div>`
+      : q.optionImages
+        ? `<div class="sign-stage">${q.optionImages
+            .map((src, i) => `<span>(${i + 1})<img class="option-img" src="${src}" alt="選項 ${i + 1}" loading="lazy"></span>`)
+            .join("")}</div>`
+        : q.signKey
+          ? `<div class="sign-stage">${renderSignMarkup(q.signKey)}</div>`
+          : "";
+
     item.innerHTML = `
       <div class="review-item__head">
-        <span class="tag tag--accent">${q.category}</span>
+        <span class="tag tag--accent">${q.category}${q.number ? ` · 官方第 ${q.number} 題` : ""}</span>
         <button class="btn btn--ghost" type="button" data-remove-wrong="${q.id}">已學會，移出錯題本</button>
       </div>
-      ${q.signKey ? `<div class="sign-stage">${renderSignMarkup(q.signKey)}</div>` : ""}
+      ${mediaHtml}
       <div class="review-item__stem">${q.question}</div>
       <div class="review-item__meta"><strong>正確答案：選項 ${q.answer + 1}（${q.options[q.answer]}）</strong></div>
-      <div class="review-item__exp">詳解：${q.explanation}</div>
+      <div class="review-item__exp">說明：${getExplanationText(q)}</div>
     `;
     item.querySelector("[data-remove-wrong]").addEventListener("click", () => {
       appState = removeWrongId(appState, q.id);
@@ -837,14 +880,7 @@ function renderWrongDrillCard() {
   document.getElementById("wrong-drill-counter").textContent =
     `錯題 ${wrongDrill.index + 1} / ${wrongDrill.ids.length}`;
 
-  const signStage = document.getElementById("wrong-drill-sign");
-  if (q.signKey) {
-    signStage.innerHTML = renderSignMarkup(q.signKey);
-    signStage.hidden = false;
-  } else {
-    signStage.innerHTML = "";
-    signStage.hidden = true;
-  }
+  renderMediaStage(document.getElementById("wrong-drill-sign"), q);
 
   document.getElementById("wrong-drill-stem").textContent = q.question;
 
@@ -862,14 +898,7 @@ function renderWrongDrillCard() {
       else if (idx === wrongDrill.selected && idx !== q.answer) btn.classList.add("is-wrong");
     }
 
-    const keySpan = document.createElement("span");
-    keySpan.className = "option-btn__key";
-    keySpan.textContent = String(idx + 1);
-
-    const textSpan = document.createElement("span");
-    textSpan.textContent = optText;
-
-    btn.append(keySpan, textSpan);
+    appendOptionContent(btn, q, idx, optText);
     btn.addEventListener("click", () => handleWrongDrillAnswer(idx));
     optContainer.appendChild(btn);
   });
@@ -881,8 +910,8 @@ function renderWrongDrillCard() {
     const isCorrect = wrongDrill.selected === q.answer;
     document.getElementById("wrong-drill-exp-title").textContent = isCorrect
       ? `答對了！你已經掌握這道題目。`
-      : `還是答錯了，正確答案為選項 ${q.answer + 1}，建議再多看一次詳解。`;
-    document.getElementById("wrong-drill-exp-body").textContent = q.explanation;
+      : `還是答錯了，正確答案為選項 ${q.answer + 1}，建議再多看一次說明。`;
+    document.getElementById("wrong-drill-exp-body").textContent = getExplanationText(q);
     expBox.hidden = false;
     removeBtn.hidden = !isCorrect;
   } else {
@@ -1016,7 +1045,21 @@ function scheduleBackgroundPush(latestState) {
 
 /* ==================== Initialization ==================== */
 
-function init() {
+async function loadOfficialQuestionBank() {
+  try {
+    const res = await fetch("./data/official-questions.json");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (Array.isArray(data) && data.length > 0) {
+      officialQuestions = data;
+    }
+  } catch {
+    // 離線或找不到官方 JSON 時，維持內建備用題庫
+  }
+}
+
+async function init() {
+  await loadOfficialQuestionBank();
   document.querySelectorAll(".nav-tab").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
