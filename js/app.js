@@ -1047,7 +1047,7 @@ function scheduleBackgroundPush(latestState) {
 
 async function loadOfficialQuestionBank() {
   try {
-    const res = await fetch("./data/official-questions.json");
+    const res = await fetch("./data/official-questions.json?v=20260609", { cache: "no-cache" });
     if (!res.ok) return;
     const data = await res.json();
     if (Array.isArray(data) && data.length > 0) {
