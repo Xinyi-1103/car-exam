@@ -1,0 +1,1214 @@
+import { BUILTIN_QUESTIONS, CATEGORIES } from "./questions.js";
+import { renderSignMarkup } from "./signs.js";
+import {
+  parseQuestionImport,
+  createSampleCsvContent,
+  createSampleJsonContent,
+} from "./importer.js";
+import {
+  loadState,
+  saveState,
+  recordPracticeAnswer,
+  recordExamResult,
+  removeWrongId,
+  clearWrongIds,
+  addCustomQuestions,
+  clearCustomQuestions,
+  exportBackupJson,
+  importBackupJson,
+  toggleBookmark,
+  getTodayCount,
+  getDaysUntilExam,
+} from "./store.js";
+
+let appState = loadState();
+
+// Warmup state (Dashboard)
+let warmupIndex = 0;
+let warmupSelected = null;
+
+// Practice mode state
+let practiceCategory = "全部";
+let practiceShuffle = false;
+let practiceUnpracticedOnly = false;
+let practiceList = [];
+let practiceIndex = 0;
+let practiceAnswers = {};
+let practiceSessionCorrect = 0;
+let practiceSessionWrong = 0;
+
+// Mock Exam state
+let examSession = null; // { modeLabel, questions, answers, flagged, currentIndex, totalSec, remainSec, startedAt, timerId }
+let lastExamReview = null; // { questions, answers, score, correct, total, passed, durationSec, filterMode }
+
+// Wrong Book drill state
+let wrongDrill = null; // { ids, index, selected }
+
+const VALID_TABS = ["dashboard", "practice", "exam", "bank"];
+
+function getAllQuestions() {
+  return [...BUILTIN_QUESTIONS, ...(appState.customQuestions || [])];
+}
+
+function getQuestionMap() {
+  const map = new Map();
+  getAllQuestions().forEach((q) => map.set(q.id, q));
+  return map;
+}
+
+function shuffleArray(items) {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function formatTimeMMSS(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
+}
+
+function getTabFromHash() {
+  const hash = window.location.hash.replace("#", "").trim();
+  return VALID_TABS.includes(hash) ? hash : "dashboard";
+}
+
+function switchTab(tabName) {
+  const activeTab = VALID_TABS.includes(tabName) ? tabName : "dashboard";
+  if (window.location.hash !== `#${activeTab}`) {
+    history.replaceState(null, "", `#${activeTab}`);
+  }
+
+  document.querySelectorAll(".nav-tab").forEach((btn) => {
+    const isCurrent = btn.dataset.tab === activeTab;
+    btn.setAttribute("aria-selected", String(isCurrent));
+  });
+
+  document.querySelectorAll(".view-panel[data-panel]").forEach((panel) => {
+    panel.hidden = panel.dataset.panel !== activeTab;
+  });
+
+  if (activeTab === "practice") {
+    renderCategoryChips();
+    renderPracticeQuestion();
+  } else if (activeTab === "exam") {
+    renderExamView();
+  } else if (activeTab === "bank") {
+    renderWrongBook();
+  }
+}
+
+/* ==================== Dashboard ==================== */
+
+function renderStats() {
+  const days = getDaysUntilExam(appState.examDate);
+  const todayCount = getTodayCount(appState);
+  const goal = Math.max(1, Number(appState.dailyGoal) || 30);
+  const ratio = Math.min(1, todayCount / goal);
+
+  const chipEl = document.getElementById("topbar-countdown");
+  if (days === null) {
+    chipEl.innerHTML = `尚未設定考試日`;
+  } else if (days > 0) {
+    chipEl.innerHTML = `距離考試 <strong>${days}</strong> 天`;
+  } else if (days === 0) {
+    chipEl.innerHTML = `<strong>今天考試</strong>，加油`;
+  } else {
+    chipEl.innerHTML = `考試日已過 ${Math.abs(days)} 天`;
+  }
+
+  const numEl = document.getElementById("countdown-days");
+  const unitEl = document.getElementById("countdown-unit");
+  if (days === null) {
+    numEl.textContent = "0";
+    unitEl.textContent = "請先選擇預計考試日期";
+  } else if (days > 0) {
+    numEl.textContent = String(days);
+    unitEl.textContent = "天後上考場（目標穩定 92 分以上）";
+  } else if (days === 0) {
+    numEl.textContent = "0";
+    unitEl.textContent = "今天就是筆試日，保持冷靜仔細審題";
+  } else {
+    numEl.textContent = "0";
+    unitEl.textContent = "可重新設定新的考試日期";
+  }
+
+  document.getElementById("daily-progress-text").textContent = `${todayCount} / ${goal} 題`;
+  document.getElementById("daily-progress-fill").style.transform = `scaleX(${ratio})`;
+
+  const dateInput = document.getElementById("exam-date-input");
+  const goalSelect = document.getElementById("daily-goal-select");
+  if (dateInput.value !== appState.examDate) dateInput.value = appState.examDate;
+  if (String(goalSelect.value) !== String(goal)) goalSelect.value = String(goal);
+
+  document.getElementById("stat-answered").textContent = String(appState.answeredTotal);
+  const acc =
+    appState.answeredTotal > 0
+      ? `${Math.round((appState.correctTotal / appState.answeredTotal) * 100)}%`
+      : "尚無";
+  document.getElementById("stat-accuracy").textContent = acc;
+  document.getElementById("stat-wrong").textContent = String(appState.wrongIds.length);
+  document.getElementById("nav-wrong-badge").textContent = String(appState.wrongIds.length);
+
+  const lastExam = appState.examHistory[appState.examHistory.length - 1];
+  document.getElementById("stat-last-exam").textContent = lastExam
+    ? `${lastExam.score} 分`
+    : "尚未測驗";
+}
+
+function renderWarmupQuestion() {
+  const all = getAllQuestions();
+  const q = all[warmupIndex % all.length];
+  document.getElementById("warmup-category").textContent = q.category;
+  document.getElementById("warmup-counter").textContent = `暖身題 ${warmupIndex + 1} / ${all.length}`;
+  document.getElementById("warmup-stem").textContent = q.question;
+
+  const listEl = document.getElementById("warmup-options");
+  listEl.innerHTML = "";
+
+  q.options.forEach((optText, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "option-btn";
+    btn.disabled = warmupSelected !== null;
+
+    if (warmupSelected !== null) {
+      if (idx === q.answer) btn.classList.add("is-correct");
+      else if (idx === warmupSelected && idx !== q.answer) btn.classList.add("is-wrong");
+    }
+
+    const keySpan = document.createElement("span");
+    keySpan.className = "option-btn__key";
+    keySpan.textContent = String(idx + 1);
+
+    const textSpan = document.createElement("span");
+    textSpan.textContent = optText;
+
+    btn.append(keySpan, textSpan);
+    btn.addEventListener("click", () => handleWarmupAnswer(idx));
+    listEl.appendChild(btn);
+  });
+
+  const expBox = document.getElementById("warmup-explanation");
+  if (warmupSelected !== null) {
+    const isCorrect = warmupSelected === q.answer;
+    document.getElementById("warmup-exp-title").textContent = isCorrect
+      ? `答對了！正確答案為選項 ${q.answer + 1}`
+      : `答錯了，正確答案為選項 ${q.answer + 1}（已自動收錄至錯題本）`;
+    document.getElementById("warmup-exp-body").textContent = q.explanation;
+    expBox.hidden = false;
+  } else {
+    expBox.hidden = true;
+  }
+}
+
+function handleWarmupAnswer(idx) {
+  if (warmupSelected !== null) return;
+  const all = getAllQuestions();
+  const q = all[warmupIndex % all.length];
+  warmupSelected = idx;
+  appState = recordPracticeAnswer(appState, q.id, idx === q.answer);
+  renderStats();
+  renderWarmupQuestion();
+}
+
+function nextWarmupQuestion() {
+  const all = getAllQuestions();
+  warmupIndex = (warmupIndex + 1) % all.length;
+  warmupSelected = null;
+  renderWarmupQuestion();
+}
+
+/* ==================== Practice Mode ==================== */
+
+function rebuildPracticeList(resetSession = true) {
+  const all = getAllQuestions();
+  let filtered = all;
+
+  if (practiceCategory === "已收藏") {
+    filtered = all.filter((q) => appState.bookmarkIds.includes(q.id));
+  } else if (practiceCategory !== "全部") {
+    filtered = all.filter((q) => q.category === practiceCategory);
+  }
+
+  if (practiceUnpracticedOnly) {
+    filtered = filtered.filter((q) => !appState.practicedIds.includes(q.id));
+  }
+
+  practiceList = practiceShuffle ? shuffleArray(filtered) : filtered;
+  practiceIndex = 0;
+
+  if (resetSession) {
+    practiceAnswers = {};
+    practiceSessionCorrect = 0;
+    practiceSessionWrong = 0;
+  }
+
+  renderCategoryChips();
+  renderPracticeQuestion();
+}
+
+function renderCategoryChips() {
+  const container = document.getElementById("practice-category-chips");
+  const all = getAllQuestions();
+  const extraCats = Array.from(
+    new Set(all.map((q) => q.category).filter((c) => !CATEGORIES.includes(c)))
+  );
+  const allCats = [...CATEGORIES, ...extraCats];
+  const chipDefs = [
+    { key: "全部", label: "全部題目", count: all.length },
+    ...allCats.map((cat) => ({
+      key: cat,
+      label: cat,
+      count: all.filter((q) => q.category === cat).length,
+    })),
+    { key: "已收藏", label: "已收藏", count: appState.bookmarkIds.length },
+  ];
+
+  container.innerHTML = "";
+  chipDefs.forEach((def) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip";
+    btn.setAttribute("aria-pressed", String(practiceCategory === def.key));
+    btn.innerHTML = `<span>${def.label}</span><span class="chip__count">${def.count}</span>`;
+    btn.addEventListener("click", () => {
+      practiceCategory = def.key;
+      rebuildPracticeList(true);
+    });
+    container.appendChild(btn);
+  });
+}
+
+function renderPracticeQuestion() {
+  const cardEl = document.getElementById("practice-question-card");
+  const emptyEl = document.getElementById("practice-empty-state");
+
+  document.getElementById("practice-session-correct").textContent = String(practiceSessionCorrect);
+  document.getElementById("practice-session-wrong").textContent = String(practiceSessionWrong);
+
+  if (practiceList.length === 0) {
+    cardEl.hidden = true;
+    emptyEl.hidden = false;
+    document.getElementById("practice-progress-label").textContent = "0 / 0";
+    document.getElementById("practice-progress-fill").style.transform = "scaleX(0)";
+
+    if (practiceCategory === "已收藏") {
+      document.getElementById("practice-empty-title").textContent = "還沒有收藏任何題目";
+      document.getElementById("practice-empty-desc").textContent =
+        "刷題時點擊右上角「收藏」或按鍵盤 B 鍵，就能把容易搞混的題目加入個人筆記。";
+    } else if (practiceUnpracticedOnly) {
+      document.getElementById("practice-empty-title").textContent = "這個分類的題目都已經練習過了！";
+      document.getElementById("practice-empty-desc").textContent =
+        "取消勾選「只看未練習題目」即可重新複習，或切換其他分類繼續刷題。";
+    } else {
+      document.getElementById("practice-empty-title").textContent = "目前篩選條件沒有符合的題目";
+      document.getElementById("practice-empty-desc").textContent = "請切換分類或重置篩選條件。";
+    }
+    return;
+  }
+
+  cardEl.hidden = false;
+  emptyEl.hidden = true;
+
+  const q = practiceList[practiceIndex];
+  const selected = practiceAnswers[q.id] ?? null;
+  const total = practiceList.length;
+
+  document.getElementById("practice-progress-label").textContent = `${practiceIndex + 1} / ${total}`;
+  document.getElementById("practice-progress-fill").style.transform = `scaleX(${(practiceIndex + 1) / total})`;
+
+  document.getElementById("practice-category-tag").textContent = q.category;
+  document.getElementById("practice-scenario-tag").hidden = q.type !== "scenario";
+  document.getElementById("practice-counter-tag").textContent = `第 ${practiceIndex + 1} / ${total} 題`;
+
+  const isBookmarked = appState.bookmarkIds.includes(q.id);
+  const bmBtn = document.getElementById("practice-bookmark-btn");
+  bmBtn.setAttribute("aria-pressed", String(isBookmarked));
+  document.getElementById("practice-bookmark-label").textContent = isBookmarked ? "已收藏" : "收藏";
+
+  const signStage = document.getElementById("practice-sign-stage");
+  if (q.signKey) {
+    signStage.innerHTML = renderSignMarkup(q.signKey);
+    signStage.hidden = false;
+  } else {
+    signStage.innerHTML = "";
+    signStage.hidden = true;
+  }
+
+  document.getElementById("practice-stem").textContent = q.question;
+
+  const optContainer = document.getElementById("practice-options");
+  optContainer.innerHTML = "";
+
+  q.options.forEach((optText, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "option-btn";
+    btn.disabled = selected !== null;
+
+    if (selected !== null) {
+      if (idx === q.answer) btn.classList.add("is-correct");
+      else if (idx === selected && idx !== q.answer) btn.classList.add("is-wrong");
+    }
+
+    const keySpan = document.createElement("span");
+    keySpan.className = "option-btn__key";
+    keySpan.textContent = String(idx + 1);
+
+    const textSpan = document.createElement("span");
+    textSpan.textContent = optText;
+
+    btn.append(keySpan, textSpan);
+    btn.addEventListener("click", () => handlePracticeAnswer(idx));
+    optContainer.appendChild(btn);
+  });
+
+  const expBox = document.getElementById("practice-explanation");
+  if (selected !== null) {
+    const isCorrect = selected === q.answer;
+    document.getElementById("practice-exp-title").textContent = isCorrect
+      ? `答對了！正確答案為選項 ${q.answer + 1}`
+      : `答錯了，正確答案為選項 ${q.answer + 1}（已自動收錄至錯題本）`;
+    document.getElementById("practice-exp-body").textContent = q.explanation;
+    expBox.hidden = false;
+  } else {
+    expBox.hidden = true;
+  }
+
+  document.getElementById("practice-prev-btn").disabled = practiceIndex === 0;
+  document.getElementById("practice-next-btn").textContent =
+    practiceIndex === total - 1 ? "回到第 1 題" : "下一題";
+}
+
+function handlePracticeAnswer(idx) {
+  if (practiceList.length === 0) return;
+  const q = practiceList[practiceIndex];
+  if (practiceAnswers[q.id] !== undefined) return;
+
+  const isCorrect = idx === q.answer;
+  practiceAnswers[q.id] = idx;
+  if (isCorrect) practiceSessionCorrect += 1;
+  else practiceSessionWrong += 1;
+
+  appState = recordPracticeAnswer(appState, q.id, isCorrect);
+  renderStats();
+  renderPracticeQuestion();
+}
+
+function handleTogglePracticeBookmark() {
+  if (practiceList.length === 0) return;
+  const q = practiceList[practiceIndex];
+  appState = toggleBookmark(appState, q.id);
+  renderCategoryChips();
+  renderPracticeQuestion();
+}
+
+function prevPracticeQuestion() {
+  if (practiceIndex > 0) {
+    practiceIndex -= 1;
+    renderPracticeQuestion();
+  }
+}
+
+function nextPracticeQuestion() {
+  if (practiceList.length === 0) return;
+  practiceIndex = (practiceIndex + 1) % practiceList.length;
+  renderPracticeQuestion();
+}
+
+/* ==================== Mock Exam (Step 3) ==================== */
+
+function sampleExamQuestions(totalCount, scenarioCount) {
+  const all = getAllQuestions();
+  const scenarios = shuffleArray(all.filter((q) => q.type === "scenario"));
+  const normals = shuffleArray(all.filter((q) => q.type !== "scenario"));
+
+  const pickedScenarios = scenarios.slice(0, scenarioCount);
+  const neededNormals = Math.max(0, totalCount - pickedScenarios.length);
+  const pickedNormals = normals.slice(0, neededNormals);
+
+  // 若一般題不足，補上剩餘情境題
+  let combined = [...pickedNormals, ...pickedScenarios];
+  if (combined.length < totalCount) {
+    const usedIds = new Set(combined.map((q) => q.id));
+    const extras = shuffleArray(all.filter((q) => !usedIds.has(q.id))).slice(
+      0,
+      totalCount - combined.length
+    );
+    combined = [...combined, ...extras];
+  }
+  return shuffleArray(combined);
+}
+
+function startExam(totalCount, scenarioCount, durationSec, modeLabel) {
+  stopExamTimer();
+  const questions = sampleExamQuestions(totalCount, scenarioCount);
+  lastExamReview = null;
+  examSession = {
+    modeLabel,
+    questions,
+    answers: {},
+    flagged: new Set(),
+    currentIndex: 0,
+    totalSec: durationSec,
+    remainSec: durationSec,
+    timerId: null,
+  };
+
+  document.getElementById("exam-confirm-banner").hidden = true;
+  examSession.timerId = window.setInterval(() => {
+    if (!examSession) return;
+    examSession.remainSec -= 1;
+    updateExamTimerDisplay();
+    if (examSession.remainSec <= 0) {
+      finishExam();
+    }
+  }, 1000);
+
+  renderExamView();
+}
+
+function stopExamTimer() {
+  if (examSession?.timerId) {
+    clearInterval(examSession.timerId);
+    examSession.timerId = null;
+  }
+}
+
+function updateExamTimerDisplay() {
+  if (!examSession) return;
+  const el = document.getElementById("exam-timer-display");
+  el.textContent = formatTimeMMSS(examSession.remainSec);
+  const urgentThreshold = examSession.totalSec >= 1800 ? 300 : 60;
+  el.classList.toggle("is-urgent", examSession.remainSec <= urgentThreshold);
+}
+
+function renderExamView() {
+  const lobbyEl = document.getElementById("exam-lobby");
+  const runningEl = document.getElementById("exam-running");
+  const resultEl = document.getElementById("exam-result");
+
+  if (examSession) {
+    lobbyEl.hidden = true;
+    runningEl.hidden = false;
+    resultEl.hidden = true;
+    renderExamRunning();
+  } else if (lastExamReview) {
+    lobbyEl.hidden = true;
+    runningEl.hidden = true;
+    resultEl.hidden = false;
+    renderExamResult();
+  } else {
+    lobbyEl.hidden = false;
+    runningEl.hidden = true;
+    resultEl.hidden = true;
+    renderExamHistory();
+  }
+}
+
+function renderExamHistory() {
+  const emptyEl = document.getElementById("exam-history-empty");
+  const tableEl = document.getElementById("exam-history-table");
+  const bodyEl = document.getElementById("exam-history-body");
+
+  const history = [...appState.examHistory].reverse();
+  if (history.length === 0) {
+    emptyEl.hidden = false;
+    tableEl.hidden = true;
+    return;
+  }
+
+  emptyEl.hidden = true;
+  tableEl.hidden = false;
+  bodyEl.innerHTML = "";
+
+  history.slice(0, 8).forEach((item) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${item.date}</td>
+      <td class="num">${item.total} 題</td>
+      <td class="num"><strong>${item.score} 分</strong></td>
+      <td><span class="status-pill ${item.passed ? "status-pill--pass" : "status-pill--fail"}">${item.passed ? "及格" : "未及格"}</span></td>
+    `;
+    bodyEl.appendChild(tr);
+  });
+}
+
+function renderExamRunning() {
+  if (!examSession) return;
+  const { questions, answers, flagged, currentIndex, modeLabel } = examSession;
+  const total = questions.length;
+  const q = questions[currentIndex];
+  const answeredCount = Object.keys(answers).length;
+
+  document.getElementById("exam-mode-label").textContent = modeLabel;
+  document.getElementById("exam-answered-count").textContent = `${answeredCount} / ${total}`;
+  updateExamTimerDisplay();
+
+  document.getElementById("exam-q-category").textContent = q.category;
+  document.getElementById("exam-q-scenario").hidden = q.type !== "scenario";
+  document.getElementById("exam-q-counter").textContent = `第 ${currentIndex + 1} / ${total} 題`;
+
+  const flagBtn = document.getElementById("exam-flag-btn");
+  const isFlagged = flagged.has(q.id);
+  flagBtn.setAttribute("aria-pressed", String(isFlagged));
+  flagBtn.querySelector("span").textContent = isFlagged ? "已標記待檢查" : "標記待檢查";
+
+  const signStage = document.getElementById("exam-sign-stage");
+  if (q.signKey) {
+    signStage.innerHTML = renderSignMarkup(q.signKey);
+    signStage.hidden = false;
+  } else {
+    signStage.innerHTML = "";
+    signStage.hidden = true;
+  }
+
+  document.getElementById("exam-q-stem").textContent = q.question;
+
+  const optContainer = document.getElementById("exam-q-options");
+  optContainer.innerHTML = "";
+  const chosen = answers[q.id];
+
+  q.options.forEach((optText, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "option-btn";
+    if (chosen === idx) btn.classList.add("is-selected");
+
+    const keySpan = document.createElement("span");
+    keySpan.className = "option-btn__key";
+    keySpan.textContent = String(idx + 1);
+
+    const textSpan = document.createElement("span");
+    textSpan.textContent = optText;
+
+    btn.append(keySpan, textSpan);
+    btn.addEventListener("click", () => selectExamOption(idx));
+    optContainer.appendChild(btn);
+  });
+
+  document.getElementById("exam-prev-btn").disabled = currentIndex === 0;
+  document.getElementById("exam-next-btn").disabled = currentIndex === total - 1;
+
+  // Answer card grid
+  const gridEl = document.getElementById("exam-answer-grid");
+  gridEl.innerHTML = "";
+  questions.forEach((item, idx) => {
+    const cell = document.createElement("button");
+    cell.type = "button";
+    cell.className = "q-cell";
+    cell.textContent = String(idx + 1);
+    if (answers[item.id] !== undefined) cell.classList.add("is-answered");
+    if (flagged.has(item.id)) cell.classList.add("is-flagged");
+    if (idx === currentIndex) cell.classList.add("is-current");
+    cell.addEventListener("click", () => {
+      examSession.currentIndex = idx;
+      renderExamRunning();
+    });
+    gridEl.appendChild(cell);
+  });
+}
+
+function selectExamOption(idx) {
+  if (!examSession) return;
+  const q = examSession.questions[examSession.currentIndex];
+  examSession.answers[q.id] = idx;
+  renderExamRunning();
+}
+
+function requestFinishExam() {
+  if (!examSession) return;
+  const unanswered = examSession.questions.length - Object.keys(examSession.answers).length;
+  if (unanswered > 0) {
+    document.getElementById("exam-confirm-text").textContent =
+      `還有 ${unanswered} 題尚未作答（未答題以答錯計），確定要直接交卷嗎？`;
+    document.getElementById("exam-confirm-banner").hidden = false;
+  } else {
+    finishExam();
+  }
+}
+
+function finishExam() {
+  if (!examSession) return;
+  stopExamTimer();
+
+  const { questions, answers, totalSec, remainSec } = examSession;
+  const total = questions.length;
+  let correct = 0;
+  const wrongQuestionIds = [];
+
+  questions.forEach((q) => {
+    if (answers[q.id] === q.answer) {
+      correct += 1;
+    } else {
+      wrongQuestionIds.push(q.id);
+    }
+  });
+
+  const score = Math.round((correct / total) * 100);
+  const passed = score >= 85;
+  const durationSec = Math.max(1, totalSec - remainSec);
+
+  appState = recordExamResult(appState, {
+    total,
+    correct,
+    score,
+    passed,
+    durationSec,
+    questionIds: questions.map((q) => q.id),
+    wrongQuestionIds,
+  });
+
+  lastExamReview = {
+    questions,
+    answers,
+    score,
+    correct,
+    total,
+    passed,
+    durationSec,
+    filterMode: wrongQuestionIds.length > 0 ? "wrong" : "all",
+  };
+
+  examSession = null;
+  renderStats();
+  renderExamView();
+}
+
+function renderExamResult() {
+  if (!lastExamReview) return;
+  const { questions, answers, score, correct, total, passed, durationSec, filterMode } = lastExamReview;
+  const wrongCount = total - correct;
+
+  const pillEl = document.getElementById("result-pass-pill");
+  pillEl.textContent = passed ? "模擬考及格" : "未達及格線（85 分）";
+  pillEl.className = `status-pill ${passed ? "status-pill--pass" : "status-pill--fail"}`;
+
+  document.getElementById("result-score-num").textContent = String(score);
+  document.getElementById("result-summary-text").textContent =
+    `共 ${total} 題，答對 ${correct} 題、答錯 ${wrongCount} 題，用時 ${formatTimeMMSS(durationSec)}。${wrongCount > 0 ? "所有錯題已自動收錄至錯題本。" : "太強了，全對過關！"}`;
+
+  document.getElementById("review-filter-wrong").setAttribute("aria-pressed", String(filterMode === "wrong"));
+  document.getElementById("review-filter-all").setAttribute("aria-pressed", String(filterMode === "all"));
+
+  const listEl = document.getElementById("exam-review-list");
+  listEl.innerHTML = "";
+
+  const items = questions
+    .map((q, idx) => ({ q, num: idx + 1, chosen: answers[q.id] }))
+    .filter((entry) => (filterMode === "wrong" ? entry.chosen !== entry.q.answer : true));
+
+  if (items.length === 0) {
+    listEl.innerHTML = `<p class="hint-text">本次測驗沒有錯題，表現非常穩定！</p>`;
+    return;
+  }
+
+  items.forEach(({ q, num, chosen }) => {
+    const isCorrect = chosen === q.answer;
+    const div = document.createElement("div");
+    div.className = `review-item ${isCorrect ? "" : "is-wrong"}`;
+    const chosenText = chosen !== undefined ? `選項 ${chosen + 1}：${q.options[chosen]}` : "未作答";
+    const correctText = `選項 ${q.answer + 1}：${q.options[q.answer]}`;
+
+    div.innerHTML = `
+      <div class="review-item__head">
+        <span class="tag">${q.category} · 第 ${num} 題</span>
+        <span class="status-pill ${isCorrect ? "status-pill--pass" : "status-pill--fail"}">${isCorrect ? "答對" : "答錯"}</span>
+      </div>
+      ${q.signKey ? `<div class="sign-stage">${renderSignMarkup(q.signKey)}</div>` : ""}
+      <div class="review-item__stem">${q.question}</div>
+      <div class="review-item__meta">你的作答：${chosenText}</div>
+      <div class="review-item__meta"><strong>正確答案：${correctText}</strong></div>
+      <div class="review-item__exp">詳解：${q.explanation}</div>
+    `;
+    listEl.appendChild(div);
+  });
+}
+
+/* ==================== Wrong Book (Step 3) ==================== */
+
+function renderWrongBook() {
+  const qMap = getQuestionMap();
+  const validWrongIds = appState.wrongIds.filter((id) => qMap.has(id));
+  const customCount = (appState.customQuestions || []).length;
+  const totalCount = BUILTIN_QUESTIONS.length + customCount;
+
+  document.getElementById("bank-count-summary").textContent =
+    `目前題庫：內建 ${BUILTIN_QUESTIONS.length} 題，自訂匯入 ${customCount} 題，共 ${totalCount} 題。`;
+  document.getElementById("clear-custom-bank-btn").disabled = customCount === 0;
+
+  document.getElementById("wrong-book-summary").textContent =
+    `目前共有 ${validWrongIds.length} 題待複習錯題。`;
+  document.getElementById("start-wrong-drill-btn").disabled = validWrongIds.length === 0;
+  document.getElementById("clear-wrong-btn").disabled = validWrongIds.length === 0;
+
+  const drillCard = document.getElementById("wrong-drill-card");
+  const listSheet = document.getElementById("wrong-list-sheet");
+
+  if (wrongDrill && wrongDrill.ids.length > 0) {
+    drillCard.hidden = false;
+    listSheet.hidden = true;
+    renderWrongDrillCard();
+    return;
+  }
+
+  wrongDrill = null;
+  drillCard.hidden = true;
+  listSheet.hidden = false;
+
+  const emptyEl = document.getElementById("wrong-empty-state");
+  const listEl = document.getElementById("wrong-list-container");
+
+  if (validWrongIds.length === 0) {
+    emptyEl.hidden = false;
+    listEl.hidden = true;
+    return;
+  }
+
+  emptyEl.hidden = true;
+  listEl.hidden = false;
+  listEl.innerHTML = "";
+
+  validWrongIds.forEach((id) => {
+    const q = qMap.get(id);
+    const item = document.createElement("div");
+    item.className = "review-item";
+    item.innerHTML = `
+      <div class="review-item__head">
+        <span class="tag tag--accent">${q.category}</span>
+        <button class="btn btn--ghost" type="button" data-remove-wrong="${q.id}">已學會，移出錯題本</button>
+      </div>
+      ${q.signKey ? `<div class="sign-stage">${renderSignMarkup(q.signKey)}</div>` : ""}
+      <div class="review-item__stem">${q.question}</div>
+      <div class="review-item__meta"><strong>正確答案：選項 ${q.answer + 1}（${q.options[q.answer]}）</strong></div>
+      <div class="review-item__exp">詳解：${q.explanation}</div>
+    `;
+    item.querySelector("[data-remove-wrong]").addEventListener("click", () => {
+      appState = removeWrongId(appState, q.id);
+      renderStats();
+      renderWrongBook();
+    });
+    listEl.appendChild(item);
+  });
+}
+
+function startWrongDrill() {
+  const qMap = getQuestionMap();
+  const ids = shuffleArray(appState.wrongIds.filter((id) => qMap.has(id)));
+  if (ids.length === 0) return;
+  wrongDrill = { ids, index: 0, selected: null };
+  renderWrongBook();
+}
+
+function renderWrongDrillCard() {
+  if (!wrongDrill || wrongDrill.ids.length === 0) {
+    wrongDrill = null;
+    renderWrongBook();
+    return;
+  }
+
+  const qMap = getQuestionMap();
+  const q = qMap.get(wrongDrill.ids[wrongDrill.index]);
+  if (!q) {
+    wrongDrill = null;
+    renderWrongBook();
+    return;
+  }
+
+  document.getElementById("wrong-drill-category").textContent = q.category;
+  document.getElementById("wrong-drill-counter").textContent =
+    `錯題 ${wrongDrill.index + 1} / ${wrongDrill.ids.length}`;
+
+  const signStage = document.getElementById("wrong-drill-sign");
+  if (q.signKey) {
+    signStage.innerHTML = renderSignMarkup(q.signKey);
+    signStage.hidden = false;
+  } else {
+    signStage.innerHTML = "";
+    signStage.hidden = true;
+  }
+
+  document.getElementById("wrong-drill-stem").textContent = q.question;
+
+  const optContainer = document.getElementById("wrong-drill-options");
+  optContainer.innerHTML = "";
+
+  q.options.forEach((optText, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "option-btn";
+    btn.disabled = wrongDrill.selected !== null;
+
+    if (wrongDrill.selected !== null) {
+      if (idx === q.answer) btn.classList.add("is-correct");
+      else if (idx === wrongDrill.selected && idx !== q.answer) btn.classList.add("is-wrong");
+    }
+
+    const keySpan = document.createElement("span");
+    keySpan.className = "option-btn__key";
+    keySpan.textContent = String(idx + 1);
+
+    const textSpan = document.createElement("span");
+    textSpan.textContent = optText;
+
+    btn.append(keySpan, textSpan);
+    btn.addEventListener("click", () => handleWrongDrillAnswer(idx));
+    optContainer.appendChild(btn);
+  });
+
+  const expBox = document.getElementById("wrong-drill-explanation");
+  const removeBtn = document.getElementById("wrong-drill-remove-btn");
+
+  if (wrongDrill.selected !== null) {
+    const isCorrect = wrongDrill.selected === q.answer;
+    document.getElementById("wrong-drill-exp-title").textContent = isCorrect
+      ? `答對了！你已經掌握這道題目。`
+      : `還是答錯了，正確答案為選項 ${q.answer + 1}，建議再多看一次詳解。`;
+    document.getElementById("wrong-drill-exp-body").textContent = q.explanation;
+    expBox.hidden = false;
+    removeBtn.hidden = !isCorrect;
+  } else {
+    expBox.hidden = true;
+    removeBtn.hidden = true;
+  }
+}
+
+function handleWrongDrillAnswer(idx) {
+  if (!wrongDrill || wrongDrill.selected !== null) return;
+  const q = getQuestionMap().get(wrongDrill.ids[wrongDrill.index]);
+  wrongDrill.selected = idx;
+  appState = recordPracticeAnswer(appState, q.id, idx === q.answer);
+  renderStats();
+  renderWrongDrillCard();
+}
+
+function triggerDownload(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function showBanner(elId, message, isError = false) {
+  const el = document.getElementById(elId);
+  el.textContent = message;
+  el.className = `feedback-banner ${isError ? "is-error" : "is-success"}`;
+  el.hidden = false;
+}
+
+function handleQuestionImportText(rawText, fileName = "") {
+  try {
+    const { valid, invalidCount } = parseQuestionImport(rawText, fileName);
+    if (valid.length === 0) {
+      showBanner("import-feedback", "未解析到有效題目，請檢查欄位格式或先下載範本對照。", true);
+      return;
+    }
+
+    const { nextState, addedCount, duplicateCount } = addCustomQuestions(
+      appState,
+      valid,
+      getAllQuestions()
+    );
+    appState = nextState;
+    rebuildPracticeList(false);
+    renderStats();
+    renderWrongBook();
+
+    const parts = [`成功匯入 ${addedCount} 題`];
+    if (duplicateCount > 0) parts.push(`略過重複 ${duplicateCount} 題`);
+    if (invalidCount > 0) parts.push(`格式不符 ${invalidCount} 筆`);
+    showBanner("import-feedback", `${parts.join("，")}。新題目已同步加入分類刷題與模擬考題庫。`, false);
+  } catch (err) {
+    showBanner("import-feedback", `匯入失敗：${err.message}`, true);
+  }
+}
+
+/* ==================== Initialization ==================== */
+
+function init() {
+  document.querySelectorAll(".nav-tab").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  window.addEventListener("hashchange", () => switchTab(getTabFromHash()));
+
+  // Dashboard controls
+  document.getElementById("exam-date-input").addEventListener("change", (e) => {
+    appState = { ...appState, examDate: e.target.value };
+    saveState(appState);
+    renderStats();
+  });
+
+  document.getElementById("daily-goal-select").addEventListener("change", (e) => {
+    appState = { ...appState, dailyGoal: Number(e.target.value) };
+    saveState(appState);
+    renderStats();
+  });
+
+  document.getElementById("warmup-next-btn").addEventListener("click", nextWarmupQuestion);
+  document.getElementById("goto-practice-btn").addEventListener("click", () => switchTab("practice"));
+
+  // Practice controls
+  document.getElementById("practice-shuffle-toggle").addEventListener("change", (e) => {
+    practiceShuffle = e.target.checked;
+    rebuildPracticeList(true);
+  });
+
+  document.getElementById("practice-unpracticed-toggle").addEventListener("change", (e) => {
+    practiceUnpracticedOnly = e.target.checked;
+    rebuildPracticeList(true);
+  });
+
+  document.getElementById("practice-bookmark-btn").addEventListener("click", handleTogglePracticeBookmark);
+  document.getElementById("practice-prev-btn").addEventListener("click", prevPracticeQuestion);
+  document.getElementById("practice-next-btn").addEventListener("click", nextPracticeQuestion);
+  document.getElementById("practice-reset-filter-btn").addEventListener("click", () => {
+    practiceCategory = "全部";
+    practiceUnpracticedOnly = false;
+    document.getElementById("practice-unpracticed-toggle").checked = false;
+    rebuildPracticeList(true);
+  });
+
+  // Mock Exam controls
+  document.getElementById("start-full-exam-btn").addEventListener("click", () => {
+    startExam(50, 5, 30 * 60, "50 題正式模擬考");
+  });
+
+  document.getElementById("start-mini-exam-btn").addEventListener("click", () => {
+    startExam(10, 1, 6 * 60, "10 題快速小考");
+  });
+
+  document.getElementById("exam-flag-btn").addEventListener("click", () => {
+    if (!examSession) return;
+    const q = examSession.questions[examSession.currentIndex];
+    if (examSession.flagged.has(q.id)) examSession.flagged.delete(q.id);
+    else examSession.flagged.add(q.id);
+    renderExamRunning();
+  });
+
+  document.getElementById("exam-prev-btn").addEventListener("click", () => {
+    if (examSession && examSession.currentIndex > 0) {
+      examSession.currentIndex -= 1;
+      renderExamRunning();
+    }
+  });
+
+  document.getElementById("exam-next-btn").addEventListener("click", () => {
+    if (examSession && examSession.currentIndex < examSession.questions.length - 1) {
+      examSession.currentIndex += 1;
+      renderExamRunning();
+    }
+  });
+
+  document.getElementById("exam-submit-btn").addEventListener("click", requestFinishExam);
+  document.getElementById("exam-confirm-cancel").addEventListener("click", () => {
+    document.getElementById("exam-confirm-banner").hidden = true;
+  });
+  document.getElementById("exam-confirm-yes").addEventListener("click", finishExam);
+
+  document.getElementById("exam-quit-btn").addEventListener("click", () => {
+    stopExamTimer();
+    examSession = null;
+    renderExamView();
+  });
+
+  document.getElementById("result-retry-btn").addEventListener("click", () => {
+    lastExamReview = null;
+    renderExamView();
+  });
+
+  document.getElementById("result-goto-wrong-btn").addEventListener("click", () => {
+    switchTab("bank");
+  });
+
+  document.getElementById("review-filter-wrong").addEventListener("click", () => {
+    if (!lastExamReview) return;
+    lastExamReview.filterMode = "wrong";
+    renderExamResult();
+  });
+
+  document.getElementById("review-filter-all").addEventListener("click", () => {
+    if (!lastExamReview) return;
+    lastExamReview.filterMode = "all";
+    renderExamResult();
+  });
+
+  // Wrong Book controls
+  document.getElementById("start-wrong-drill-btn").addEventListener("click", startWrongDrill);
+  document.getElementById("exit-wrong-drill-btn").addEventListener("click", () => {
+    wrongDrill = null;
+    renderWrongBook();
+  });
+
+  document.getElementById("wrong-drill-remove-btn").addEventListener("click", () => {
+    if (!wrongDrill) return;
+    const removedId = wrongDrill.ids[wrongDrill.index];
+    appState = removeWrongId(appState, removedId);
+    wrongDrill.ids = wrongDrill.ids.filter((id) => id !== removedId);
+    if (wrongDrill.index >= wrongDrill.ids.length) {
+      wrongDrill.index = 0;
+    }
+    wrongDrill.selected = null;
+    renderStats();
+    renderWrongBook();
+  });
+
+  document.getElementById("wrong-drill-next-btn").addEventListener("click", () => {
+    if (!wrongDrill || wrongDrill.ids.length === 0) return;
+    wrongDrill.index = (wrongDrill.index + 1) % wrongDrill.ids.length;
+    wrongDrill.selected = null;
+    renderWrongDrillCard();
+  });
+
+  document.getElementById("clear-wrong-btn").addEventListener("click", () => {
+    document.getElementById("clear-wrong-confirm").hidden = false;
+  });
+
+  document.getElementById("clear-wrong-cancel").addEventListener("click", () => {
+    document.getElementById("clear-wrong-confirm").hidden = true;
+  });
+
+  document.getElementById("clear-wrong-yes").addEventListener("click", () => {
+    document.getElementById("clear-wrong-confirm").hidden = true;
+    wrongDrill = null;
+    appState = clearWrongIds(appState);
+    renderStats();
+    renderWrongBook();
+  });
+
+  document.getElementById("wrong-goto-exam-btn").addEventListener("click", () => switchTab("exam"));
+
+  // Official Importer & Backup controls (Step 4)
+  const fileInput = document.getElementById("import-file-input");
+  fileInput.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    handleQuestionImportText(text, file.name);
+    fileInput.value = "";
+  });
+
+  const dropzone = document.getElementById("import-dropzone");
+  dropzone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropzone.classList.add("is-dragover");
+  });
+  dropzone.addEventListener("dragleave", () => {
+    dropzone.classList.remove("is-dragover");
+  });
+  dropzone.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    dropzone.classList.remove("is-dragover");
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    handleQuestionImportText(text, file.name);
+  });
+
+  document.getElementById("import-paste-btn").addEventListener("click", () => {
+    const textarea = document.getElementById("import-paste-input");
+    handleQuestionImportText(textarea.value, "");
+    textarea.value = "";
+  });
+
+  document.getElementById("download-csv-sample-btn").addEventListener("click", () => {
+    triggerDownload("汽車筆試題庫範本.csv", createSampleCsvContent(), "text/csv;charset=utf-8");
+  });
+
+  document.getElementById("download-json-sample-btn").addEventListener("click", () => {
+    triggerDownload("汽車筆試題庫範本.json", createSampleJsonContent(), "application/json;charset=utf-8");
+  });
+
+  document.getElementById("clear-custom-bank-btn").addEventListener("click", () => {
+    document.getElementById("clear-custom-confirm").hidden = false;
+  });
+
+  document.getElementById("clear-custom-cancel").addEventListener("click", () => {
+    document.getElementById("clear-custom-confirm").hidden = true;
+  });
+
+  document.getElementById("clear-custom-yes").addEventListener("click", () => {
+    document.getElementById("clear-custom-confirm").hidden = true;
+    appState = clearCustomQuestions(appState);
+    rebuildPracticeList(true);
+    renderStats();
+    renderWrongBook();
+    showBanner("import-feedback", "已清除所有自訂匯入題目，保留內建 55 題。", false);
+  });
+
+  document.getElementById("export-backup-btn").addEventListener("click", () => {
+    const stamp = new Date().toISOString().slice(0, 10);
+    triggerDownload(`路考筆記備份_${stamp}.json`, exportBackupJson(appState), "application/json;charset=utf-8");
+    showBanner("backup-feedback", "學習進度備份檔已下載。", false);
+  });
+
+  const restoreInput = document.getElementById("restore-backup-input");
+  restoreInput.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      appState = importBackupJson(text);
+      rebuildPracticeList(true);
+      renderStats();
+      renderWarmupQuestion();
+      renderWrongBook();
+      showBanner("backup-feedback", "學習進度已成功還原！", false);
+    } catch (err) {
+      showBanner("backup-feedback", `還原失敗：${err.message}`, true);
+    } finally {
+      restoreInput.value = "";
+    }
+  });
+
+  // Global keyboard shortcuts
+  window.addEventListener("keydown", (e) => {
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+    const activeTab = getTabFromHash();
+
+    if (activeTab === "dashboard") {
+      if (e.key === "1" || e.key === "2" || e.key === "3") {
+        handleWarmupAnswer(Number(e.key) - 1);
+      } else if (e.key === "Enter" && warmupSelected !== null) {
+        nextWarmupQuestion();
+      }
+    } else if (activeTab === "practice") {
+      if (e.key === "1" || e.key === "2" || e.key === "3") {
+        handlePracticeAnswer(Number(e.key) - 1);
+      } else if (e.key === "ArrowLeft") {
+        prevPracticeQuestion();
+      } else if (e.key === "ArrowRight" || e.key === "Enter") {
+        nextPracticeQuestion();
+      } else if (e.key === "b" || e.key === "B") {
+        handleTogglePracticeBookmark();
+      }
+    } else if (activeTab === "exam" && examSession) {
+      if (e.key === "1" || e.key === "2" || e.key === "3") {
+        selectExamOption(Number(e.key) - 1);
+      } else if (e.key === "ArrowLeft" && examSession.currentIndex > 0) {
+        examSession.currentIndex -= 1;
+        renderExamRunning();
+      } else if (e.key === "ArrowRight" && examSession.currentIndex < examSession.questions.length - 1) {
+        examSession.currentIndex += 1;
+        renderExamRunning();
+      }
+    }
+  });
+
+  rebuildPracticeList(true);
+  switchTab(getTabFromHash());
+  renderStats();
+  renderWarmupQuestion();
+}
+
+init();
