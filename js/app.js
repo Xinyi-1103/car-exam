@@ -28,7 +28,7 @@ import {
   toggleBookmark,
   getTodayCount,
   getDaysUntilExam,
-} from "./store.js";
+} from "./store.js?v=20260621";
 
 let appState = loadState();
 let officialQuestions = [];
@@ -63,15 +63,10 @@ let isApplyingRemote = false;
 const VALID_TABS = ["dashboard", "practice", "exam", "bank"];
 
 function getAllQuestions() {
-  const hazardBank =
-    hazardVideoQuestions.length > 0
-      ? hazardVideoQuestions
-      : BUILTIN_QUESTIONS.filter((q) => q.type === "scenario");
-
   const base =
     officialQuestions.length > 0
-      ? [...officialQuestions, ...hazardBank]
-      : BUILTIN_QUESTIONS;
+      ? [...officialQuestions, ...hazardVideoQuestions]
+      : BUILTIN_QUESTIONS.filter((q) => q.type !== "scenario");
   return [...base, ...(appState.customQuestions || [])];
 }
 
@@ -527,19 +522,37 @@ function nextPracticeQuestion() {
 
 /* ==================== Mock Exam (Step 3) ==================== */
 
-const FULL_EXAM_QUOTAS = [
-  { category: "正確觀念與態度", count: 17 },
-  { category: "主動停讓文化", count: 10 },
-  { category: "安全駕駛能力", count: 18 },
-  { category: "危險感知能力", count: 5, scenarioOnly: true },
-];
+function getFullExamQuotas() {
+  if (hazardVideoQuestions.length > 0) {
+    return [
+      { category: "正確觀念與態度", count: 17 },
+      { category: "主動停讓文化", count: 10 },
+      { category: "安全駕駛能力", count: 18 },
+      { category: "危險感知能力", count: 5, scenarioOnly: true },
+    ];
+  }
+  return [
+    { category: "正確觀念與態度", count: 19 },
+    { category: "主動停讓文化", count: 11 },
+    { category: "安全駕駛能力", count: 20 },
+  ];
+}
 
-const MINI_EXAM_QUOTAS = [
-  { category: "正確觀念與態度", count: 3 },
-  { category: "主動停讓文化", count: 2 },
-  { category: "安全駕駛能力", count: 4 },
-  { category: "危險感知能力", count: 1, scenarioOnly: true },
-];
+function getMiniExamQuotas() {
+  if (hazardVideoQuestions.length > 0) {
+    return [
+      { category: "正確觀念與態度", count: 3 },
+      { category: "主動停讓文化", count: 2 },
+      { category: "安全駕駛能力", count: 4 },
+      { category: "危險感知能力", count: 1, scenarioOnly: true },
+    ];
+  }
+  return [
+    { category: "正確觀念與態度", count: 4 },
+    { category: "主動停讓文化", count: 2 },
+    { category: "安全駕駛能力", count: 4 },
+  ];
+}
 
 function sampleExamQuestions(totalCount, quotas) {
   const all = getAllQuestions();
@@ -872,25 +885,35 @@ function renderExamResult() {
 
   items.forEach(({ q, num, chosen }) => {
     const isCorrect = chosen === q.answer;
+    const inWrongBook = appState.wrongIds.includes(q.id);
     const div = document.createElement("div");
     div.className = `review-item ${isCorrect ? "" : "is-wrong"}`;
     const chosenText = chosen !== undefined ? `選項 ${chosen + 1}：${q.options[chosen]}` : "未作答";
     const correctText = `選項 ${q.answer + 1}：${q.options[q.answer]}`;
 
-    const mediaHtml = q.image
-      ? `<div class="sign-stage"><img class="question-img" src="${q.image}" alt="題目圖示" loading="lazy"></div>`
-      : q.optionImages
-        ? `<div class="sign-stage">${q.optionImages
-            .map((src, i) => `<span>(${i + 1})<img class="option-img" src="${src}" alt="選項 ${i + 1}" loading="lazy"></span>`)
-            .join("")}</div>`
-        : q.signKey
-          ? `<div class="sign-stage">${renderSignMarkup(q.signKey)}</div>`
-          : "";
+    const mediaHtml = q.video
+      ? buildVideoMarkup(q.video)
+      : q.image
+        ? `<div class="sign-stage"><img class="question-img" src="${q.image}" alt="題目圖示" loading="lazy"></div>`
+        : q.optionImages
+          ? `<div class="sign-stage">${q.optionImages
+              .map((src, i) => `<span>(${i + 1})<img class="option-img" src="${src}" alt="選項 ${i + 1}" loading="lazy"></span>`)
+              .join("")}</div>`
+          : q.signKey
+            ? `<div class="sign-stage">${renderSignMarkup(q.signKey)}</div>`
+            : "";
+
+    const wrongBtnLabel = inWrongBook
+      ? "已收錄於錯題本（點擊移出）"
+      : "猜對的？手動加入錯題本";
 
     div.innerHTML = `
       <div class="review-item__head">
         <span class="tag">${q.category} · 第 ${num} 題</span>
-        <span class="status-pill ${isCorrect ? "status-pill--pass" : "status-pill--fail"}">${isCorrect ? "答對" : "答錯"}</span>
+        <div class="nav-btn-group">
+          <button class="btn btn--ghost" type="button" data-review-wrong-toggle="${q.id}">${wrongBtnLabel}</button>
+          <span class="status-pill ${isCorrect ? "status-pill--pass" : "status-pill--fail"}">${isCorrect ? "答對" : "答錯"}</span>
+        </div>
       </div>
       ${mediaHtml}
       <div class="review-item__stem">${q.question}</div>
@@ -898,6 +921,11 @@ function renderExamResult() {
       <div class="review-item__meta"><strong>正確答案：${correctText}</strong></div>
       <div class="review-item__exp">說明：${getExplanationText(q)}</div>
     `;
+    div.querySelector("[data-review-wrong-toggle]").addEventListener("click", () => {
+      appState = toggleWrongId(appState, q.id);
+      renderStats();
+      renderExamResult();
+    });
     listEl.appendChild(div);
   });
 }
@@ -951,15 +979,17 @@ function renderWrongBook() {
     const q = qMap.get(id);
     const item = document.createElement("div");
     item.className = "review-item";
-    const mediaHtml = q.image
-      ? `<div class="sign-stage"><img class="question-img" src="${q.image}" alt="題目圖示" loading="lazy"></div>`
-      : q.optionImages
-        ? `<div class="sign-stage">${q.optionImages
-            .map((src, i) => `<span>(${i + 1})<img class="option-img" src="${src}" alt="選項 ${i + 1}" loading="lazy"></span>`)
-            .join("")}</div>`
-        : q.signKey
-          ? `<div class="sign-stage">${renderSignMarkup(q.signKey)}</div>`
-          : "";
+    const mediaHtml = q.video
+      ? buildVideoMarkup(q.video)
+      : q.image
+        ? `<div class="sign-stage"><img class="question-img" src="${q.image}" alt="題目圖示" loading="lazy"></div>`
+        : q.optionImages
+          ? `<div class="sign-stage">${q.optionImages
+              .map((src, i) => `<span>(${i + 1})<img class="option-img" src="${src}" alt="選項 ${i + 1}" loading="lazy"></span>`)
+              .join("")}</div>`
+          : q.signKey
+            ? `<div class="sign-stage">${renderSignMarkup(q.signKey)}</div>`
+            : "";
 
     item.innerHTML = `
       <div class="review-item__head">
@@ -1189,7 +1219,7 @@ async function loadOfficialQuestionBank() {
   }
 
   try {
-    const vRes = await fetch("./data/hazard-videos.json?v=20260618", { cache: "no-cache" });
+    const vRes = await fetch("./data/hazard-videos.json?v=20260625-10", { cache: "no-cache" });
     if (vRes.ok) {
       const vData = await vRes.json();
       if (Array.isArray(vData) && vData.length > 0) {
@@ -1264,11 +1294,11 @@ async function init() {
 
   // Mock Exam controls
   document.getElementById("start-full-exam-btn").addEventListener("click", () => {
-    startExam(50, FULL_EXAM_QUOTAS, 30 * 60, "50 題正式模擬考");
+    startExam(50, getFullExamQuotas(), 30 * 60, "50 題正式模擬考");
   });
 
   document.getElementById("start-mini-exam-btn").addEventListener("click", () => {
-    startExam(10, MINI_EXAM_QUOTAS, 6 * 60, "10 題快速小考");
+    startExam(10, getMiniExamQuotas(), 6 * 60, "10 題快速小考");
   });
 
   document.getElementById("exam-flag-btn").addEventListener("click", () => {

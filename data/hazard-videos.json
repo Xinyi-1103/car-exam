@@ -1,0 +1,162 @@
+[
+  {
+    "id": "thb-hazard-01",
+    "number": 1,
+    "category": "危險感知能力",
+    "type": "scenario",
+    "requiresVideo": true,
+    "video": "./videos/hazard-01.mp4",
+    "question": "請選出影片中的視線遮蔽處，可能會有車輛駛出？",
+    "options": [
+      "行人道上的柱子",
+      "對向車輛的後方",
+      "路旁的停車"
+    ],
+    "answer": 1,
+    "explanation": "危險感知影片第 1 題：正確答案為選項 2（對向車輛的後方）。"
+  },
+  {
+    "id": "thb-hazard-02",
+    "number": 2,
+    "category": "危險感知能力",
+    "type": "scenario",
+    "requiresVideo": true,
+    "video": "./videos/hazard-02.mp4",
+    "question": "準備在路邊起駛時，你應該？",
+    "options": [
+      "利用照後鏡確認後方沒有來車。",
+      "顯示方向燈。",
+      "以上皆是。"
+    ],
+    "answer": 2,
+    "explanation": "危險感知影片第 2 題：正確答案為選項 3（以上皆是。）。"
+  },
+  {
+    "id": "thb-hazard-03",
+    "number": 3,
+    "category": "危險感知能力",
+    "type": "scenario",
+    "requiresVideo": true,
+    "video": "./videos/hazard-03.mp4",
+    "question": "行經無號誌路口時，發現橫向有機車接近且未減速，你應該？",
+    "options": [
+      "加速通過避免與對方衝突。",
+      "直行車優先，應預判對方會讓我先行。",
+      "減速並預作停車之準備。"
+    ],
+    "answer": 2,
+    "explanation": "危險感知影片第 3 題：正確答案為選項 3（減速並預作停車之準備。）。"
+  },
+  {
+    "id": "thb-hazard-04",
+    "number": 4,
+    "category": "危險感知能力",
+    "type": "scenario",
+    "requiresVideo": true,
+    "video": "./videos/hazard-04.mp4",
+    "question": "行駛在高速公路上，右前方的車輛向左變換車道，你應該？",
+    "options": [
+      "先判斷安全距離是否足夠，並預先減速。",
+      "不須理會，對方會自行判斷與本車的安全距離。",
+      "按鳴喇叭或連續變換燈光，提醒對方你要先行。"
+    ],
+    "answer": 0,
+    "explanation": "危險感知影片第 4 題：正確答案為選項 1（先判斷安全距離是否足夠，並預先減速。）。"
+  },
+  {
+    "id": "thb-hazard-05",
+    "number": 5,
+    "category": "危險感知能力",
+    "type": "scenario",
+    "requiresVideo": true,
+    "video": "./videos/hazard-05.mp4",
+    "question": "準備在路邊左轉彎時，你應該？",
+    "options": [
+      "顯示方向燈",
+      "確認行人穿越道線上沒有行人",
+      "以上皆是。"
+    ],
+    "answer": 2,
+    "explanation": "危險感知影片第 5 題：正確答案為選項 3（以上皆是。）。"
+  },
+  {
+    "id": "thb-hazard-06",
+    "number": 6,
+    "category": "危險感知能力",
+    "type": "scenario",
+    "requiresVideo": true,
+    "video": "./videos/hazard-06.mp4",
+    "question": "右轉時，路口的行人穿越道上有行人通行，你應該？",
+    "options": [
+      "減速暫停讓行人先行。",
+      "保持速度，並在行人進入本車行駛路線前通過。",
+      "按鳴喇叭，提醒行人本車先行。"
+    ],
+    "answer": 0,
+    "explanation": "危險感知影片第 6 題：正確答案為選項 1（減速暫停讓行人先行。）。"
+  },
+  {
+    "id": "thb-hazard-07",
+    "number": 7,
+    "category": "危險感知能力",
+    "type": "scenario",
+    "requiresVideo": true,
+    "video": "./videos/hazard-07.mp4",
+    "question": "綠燈起步時，發現橫向的車輛似乎沒有減速跡象，並快速逼近路口，你應該？",
+    "options": [
+      "暫緩起步並煞停，確認該橫向車輛停下或通過後再行駛。",
+      "預判對方會於路口煞停，維持正常速度起步即可。",
+      "因為我是綠燈，應立即起步並按喇叭提醒對方停車。"
+    ],
+    "answer": 0,
+    "explanation": "危險感知影片第 7 題：正確答案為選項 1（暫緩起步並煞停，確認該橫向車輛停下或通過後再行駛。）。"
+  },
+  {
+    "id": "thb-hazard-08",
+    "number": 8,
+    "category": "危險感知能力",
+    "type": "scenario",
+    "requiresVideo": true,
+    "video": "./videos/hazard-08.mp4",
+    "question": "路邊有行人可能會穿越道路，你應該？",
+    "options": [
+      "按鳴喇叭或變換燈光以警示行人。",
+      "保持速度，直接閃避。",
+      "預先減速，讓行人先通行。"
+    ],
+    "answer": 2,
+    "explanation": "危險感知影片第 8 題：正確答案為選項 3（預先減速，讓行人先通行。）。"
+  },
+  {
+    "id": "thb-hazard-09",
+    "number": 9,
+    "category": "危險感知能力",
+    "type": "scenario",
+    "requiresVideo": true,
+    "video": "./videos/hazard-09.mp4",
+    "question": "對向的車輛持續顯示方向燈並未減速接近路口，你應該？",
+    "options": [
+      "先減速，並確認安全後再行駛。",
+      "按鳴喇叭或變換燈光，提醒該車輛讓你先通過。",
+      "直行車優先，預判對方會讓我先行。"
+    ],
+    "answer": 0,
+    "explanation": "危險感知影片第 9 題：正確答案為選項 1（先減速，並確認安全後再行駛。）。"
+  },
+  {
+    "id": "thb-hazard-10",
+    "number": 10,
+    "category": "危險感知能力",
+    "type": "scenario",
+    "requiresVideo": true,
+    "video": "./videos/hazard-10.mp4",
+    "question": "從照後鏡中發現有車輛接近並顯示方向燈，你應該？",
+    "options": [
+      "加速駛離避免與對方衝突。",
+      "放開油門減速因應。",
+      "對方不一定會影響我，不必理會。"
+    ],
+    "answer": 1,
+    "explanation": "危險感知影片第 10 題：正確答案為選項 2（放開油門減速因應。）。"
+  }
+]

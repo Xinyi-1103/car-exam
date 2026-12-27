@@ -19,6 +19,7 @@ const DEFAULT_STATE = {
   answeredTotal: 0,
   correctTotal: 0,
   dailyCounts: {},
+  dailyPracticedIds: {},
   practicedIds: [],
   wrongIds: [],
   bookmarkIds: [],
@@ -63,14 +64,30 @@ export function recordPracticeAnswer(state, questionId, isCorrect) {
     ? state.wrongIds
     : Array.from(new Set([...state.wrongIds, questionId]));
 
+  const prevDailyMap = state.dailyPracticedIds || {};
+  const todayIds = Array.isArray(prevDailyMap[today]) ? prevDailyMap[today] : [];
+  const alreadyCountedToday = todayIds.includes(questionId);
+
+  // 只保留最近 30 天的每日已練習題號紀錄，避免資料肥大
+  const nextDailyMap = {
+    ...prevDailyMap,
+    [today]: alreadyCountedToday ? todayIds : [...todayIds, questionId],
+  };
+  const dateKeys = Object.keys(nextDailyMap).sort();
+  if (dateKeys.length > 30) {
+    dateKeys.slice(0, dateKeys.length - 30).forEach((k) => delete nextDailyMap[k]);
+  }
+
   const next = {
     ...state,
-    answeredTotal: state.answeredTotal + 1,
-    correctTotal: state.correctTotal + (isCorrect ? 1 : 0),
+    answeredTotal: alreadyCountedToday ? state.answeredTotal : state.answeredTotal + 1,
+    correctTotal:
+      alreadyCountedToday ? state.correctTotal : state.correctTotal + (isCorrect ? 1 : 0),
     dailyCounts: {
       ...state.dailyCounts,
-      [today]: (state.dailyCounts[today] || 0) + 1,
+      [today]: (state.dailyCounts[today] || 0) + (alreadyCountedToday ? 0 : 1),
     },
+    dailyPracticedIds: nextDailyMap,
     practicedIds,
     wrongIds,
   };
