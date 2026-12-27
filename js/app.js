@@ -441,9 +441,7 @@ function renderPracticeQuestion() {
 
   renderMediaStage(document.getElementById("practice-sign-stage"), q);
 
-  document.getElementById("practice-stem").textContent = q.number
-    ? `【第 ${q.number} 題】${q.question}`
-    : q.question;
+  document.getElementById("practice-stem").textContent = q.question;
 
   const optContainer = document.getElementById("practice-options");
   optContainer.innerHTML = "";
