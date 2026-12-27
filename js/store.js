@@ -15,6 +15,7 @@ const DEFAULT_STATE = {
   updatedAt: 0,
   examDate: getDefaultExamDate(),
   dailyGoal: 30,
+  warmupIndex: 0,
   answeredTotal: 0,
   correctTotal: 0,
   dailyCounts: {},

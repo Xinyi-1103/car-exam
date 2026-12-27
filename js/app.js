@@ -33,7 +33,7 @@ let appState = loadState();
 let officialQuestions = [];
 
 // Warmup state (Dashboard)
-let warmupIndex = 0;
+let warmupIndex = Number(appState.warmupIndex) || 0;
 let warmupSelected = null;
 
 // Practice mode state
@@ -229,7 +229,7 @@ function renderWarmupQuestion() {
   const q = all[warmupIndex % all.length];
   document.getElementById("warmup-category").textContent = q.category;
   document.getElementById("warmup-counter").textContent = q.number
-    ? `官方第 ${q.number} 題`
+    ? `官方第 ${q.number} 題 / 共 ${all.length} 題`
     : `暖身題 ${warmupIndex + 1} / ${all.length}`;
   renderMediaStage(document.getElementById("warmup-sign-stage"), q);
   document.getElementById("warmup-stem").textContent = q.question;
@@ -271,7 +271,12 @@ function handleWarmupAnswer(idx) {
   const all = getAllQuestions();
   const q = all[warmupIndex % all.length];
   warmupSelected = idx;
-  appState = recordPracticeAnswer(appState, q.id, idx === q.answer);
+  const nextIdx = (warmupIndex + 1) % all.length;
+  appState = recordPracticeAnswer(
+    { ...appState, warmupIndex: nextIdx },
+    q.id,
+    idx === q.answer
+  );
   renderStats();
   renderWarmupQuestion();
 }
@@ -280,6 +285,10 @@ function nextWarmupQuestion() {
   const all = getAllQuestions();
   warmupIndex = (warmupIndex + 1) % all.length;
   warmupSelected = null;
+  if (appState.warmupIndex !== warmupIndex) {
+    appState = { ...appState, warmupIndex };
+    saveState(appState);
+  }
   renderWarmupQuestion();
 }
 
@@ -1013,6 +1022,9 @@ async function backgroundPullSync() {
       if (remoteUpdated > localUpdated) {
         isApplyingRemote = true;
         appState = applySyncedState(pulled.state);
+        if (warmupSelected === null) {
+          warmupIndex = Number(appState.warmupIndex) || 0;
+        }
         isApplyingRemote = false;
         rebuildPracticeList(false);
         renderStats();
@@ -1309,6 +1321,8 @@ async function init() {
       if (res.direction === "pulled") {
         isApplyingRemote = true;
         appState = applySyncedState(res.state);
+        warmupIndex = Number(appState.warmupIndex) || 0;
+        warmupSelected = null;
         isApplyingRemote = false;
         rebuildPracticeList(false);
         renderStats();
@@ -1334,6 +1348,8 @@ async function init() {
       if (res.direction === "pulled") {
         isApplyingRemote = true;
         appState = applySyncedState(res.state);
+        warmupIndex = Number(appState.warmupIndex) || 0;
+        warmupSelected = null;
         isApplyingRemote = false;
         rebuildPracticeList(false);
         renderStats();
