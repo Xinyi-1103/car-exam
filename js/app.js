@@ -1,11 +1,6 @@
 import { BUILTIN_QUESTIONS, CATEGORIES } from "./questions.js";
 import { renderSignMarkup } from "./signs.js";
 import {
-  parseQuestionImport,
-  createSampleCsvContent,
-  createSampleJsonContent,
-} from "./importer.js";
-import {
   loadSyncConfig,
   clearSyncConfig,
   connectAndSync,
@@ -21,8 +16,6 @@ import {
   removeWrongId,
   toggleWrongId,
   clearWrongIds,
-  addCustomQuestions,
-  clearCustomQuestions,
   exportBackupJson,
   importBackupJson,
   toggleBookmark,
@@ -60,7 +53,7 @@ let syncCfg = loadSyncConfig();
 let syncDebounceTimer = null;
 let isApplyingRemote = false;
 
-const VALID_TABS = ["dashboard", "practice", "exam", "bank"];
+const VALID_TABS = ["dashboard", "practice", "exam", "bank", "sync"];
 
 function getAllQuestions() {
   const base =
@@ -187,6 +180,8 @@ function switchTab(tabName) {
     renderExamView();
   } else if (activeTab === "bank") {
     renderWrongBook();
+  } else if (activeTab === "sync") {
+    renderSyncStatus();
   }
 }
 
@@ -937,13 +932,10 @@ function renderExamResult() {
 function renderWrongBook() {
   const qMap = getQuestionMap();
   const validWrongIds = appState.wrongIds.filter((id) => qMap.has(id));
-  const customCount = (appState.customQuestions || []).length;
-  const builtinTotal = getAllQuestions().length - customCount;
-  const totalCount = builtinTotal + customCount;
-
-  document.getElementById("bank-count-summary").textContent =
-    `目前題庫：官方內建 ${builtinTotal} 題，自訂匯入 ${customCount} 題，共 ${totalCount} 題。`;
-  document.getElementById("clear-custom-bank-btn").disabled = customCount === 0;
+  const summaryEl = document.getElementById("bank-count-summary");
+  if (summaryEl) {
+    summaryEl.textContent = `目前內建題庫：${officialQuestions.length} 題官方文字標誌 ＋ ${hazardVideoQuestions.length} 題危險感知影片（共 ${getAllQuestions().length} 題）。`;
+  }
 
   document.getElementById("wrong-book-summary").textContent =
     `目前共有 ${validWrongIds.length} 題待複習錯題。`;
@@ -1105,33 +1097,6 @@ function showBanner(elId, message, isError = false) {
   el.textContent = message;
   el.className = `feedback-banner ${isError ? "is-error" : "is-success"}`;
   el.hidden = false;
-}
-
-function handleQuestionImportText(rawText, fileName = "") {
-  try {
-    const { valid, invalidCount } = parseQuestionImport(rawText, fileName);
-    if (valid.length === 0) {
-      showBanner("import-feedback", "未解析到有效題目，請檢查欄位格式或先下載範本對照。", true);
-      return;
-    }
-
-    const { nextState, addedCount, duplicateCount } = addCustomQuestions(
-      appState,
-      valid,
-      getAllQuestions()
-    );
-    appState = nextState;
-    rebuildPracticeList(false);
-    renderStats();
-    renderWrongBook();
-
-    const parts = [`成功匯入 ${addedCount} 題`];
-    if (duplicateCount > 0) parts.push(`略過重複 ${duplicateCount} 題`);
-    if (invalidCount > 0) parts.push(`格式不符 ${invalidCount} 筆`);
-    showBanner("import-feedback", `${parts.join("，")}。新題目已同步加入分類刷題與模擬考題庫。`, false);
-  } catch (err) {
-    showBanner("import-feedback", `匯入失敗：${err.message}`, true);
-  }
 }
 
 function renderSyncStatus(statusLabel = null) {
@@ -1403,64 +1368,7 @@ async function init() {
 
   document.getElementById("wrong-goto-exam-btn").addEventListener("click", () => switchTab("exam"));
 
-  // Official Importer & Backup controls (Step 4)
-  const fileInput = document.getElementById("import-file-input");
-  fileInput.addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    handleQuestionImportText(text, file.name);
-    fileInput.value = "";
-  });
-
-  const dropzone = document.getElementById("import-dropzone");
-  dropzone.addEventListener("dragover", (e) => {
-    e.preventDefault();
-    dropzone.classList.add("is-dragover");
-  });
-  dropzone.addEventListener("dragleave", () => {
-    dropzone.classList.remove("is-dragover");
-  });
-  dropzone.addEventListener("drop", async (e) => {
-    e.preventDefault();
-    dropzone.classList.remove("is-dragover");
-    const file = e.dataTransfer?.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    handleQuestionImportText(text, file.name);
-  });
-
-  document.getElementById("import-paste-btn").addEventListener("click", () => {
-    const textarea = document.getElementById("import-paste-input");
-    handleQuestionImportText(textarea.value, "");
-    textarea.value = "";
-  });
-
-  document.getElementById("download-csv-sample-btn").addEventListener("click", () => {
-    triggerDownload("汽車筆試題庫範本.csv", createSampleCsvContent(), "text/csv;charset=utf-8");
-  });
-
-  document.getElementById("download-json-sample-btn").addEventListener("click", () => {
-    triggerDownload("汽車筆試題庫範本.json", createSampleJsonContent(), "application/json;charset=utf-8");
-  });
-
-  document.getElementById("clear-custom-bank-btn").addEventListener("click", () => {
-    document.getElementById("clear-custom-confirm").hidden = false;
-  });
-
-  document.getElementById("clear-custom-cancel").addEventListener("click", () => {
-    document.getElementById("clear-custom-confirm").hidden = true;
-  });
-
-  document.getElementById("clear-custom-yes").addEventListener("click", () => {
-    document.getElementById("clear-custom-confirm").hidden = true;
-    appState = clearCustomQuestions(appState);
-    rebuildPracticeList(true);
-    renderStats();
-    renderWrongBook();
-    showBanner("import-feedback", "已清除所有自訂匯入題目，保留內建 55 題。", false);
-  });
-
+  // Backup controls
   document.getElementById("export-backup-btn").addEventListener("click", () => {
     const stamp = new Date().toISOString().slice(0, 10);
     triggerDownload(`路考筆記備份_${stamp}.json`, exportBackupJson(appState), "application/json;charset=utf-8");

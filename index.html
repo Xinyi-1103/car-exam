@@ -30,9 +30,10 @@
         <button class="nav-tab" role="tab" type="button" data-tab="practice" aria-selected="false">分類刷題</button>
         <button class="nav-tab" role="tab" type="button" data-tab="exam" aria-selected="false">50 題模擬考</button>
         <button class="nav-tab" role="tab" type="button" data-tab="bank" aria-selected="false">
-          錯題與題庫
+          錯題本
           <span class="nav-tab__badge num" id="nav-wrong-badge">0</span>
         </button>
+        <button class="nav-tab" role="tab" type="button" data-tab="sync" aria-selected="false">設定與同步</button>
       </nav>
 
       <div class="countdown-chip" id="topbar-countdown" aria-live="polite">載入中</div>
@@ -459,60 +460,25 @@
         </div>
         <div class="wrong-list" id="wrong-list-container" hidden></div>
       </article>
+    </section>
 
-      <!-- 官方題庫匯入與進度備份（Step 4 完成） -->
+    <!-- 設定與同步 -->
+    <section class="view-panel" data-panel="sync" hidden aria-label="設定與同步">
       <div class="import-grid">
-        <article class="sheet" aria-label="官方題庫檔案匯入">
+        <article class="sheet" aria-label="手機電腦雲端自動同步">
           <div class="bank-header">
             <div>
-              <h2>官方題庫檔案匯入</h2>
-              <p class="hint-text" id="bank-count-summary">目前題庫：內建 55 題，自訂匯入 0 題，共 55 題。</p>
+              <h2>手機電腦雲端自動同步</h2>
+              <p class="hint-text">使用你的 GitHub 帳號私密筆記（Secret Gist）自動同步所有紀錄。</p>
             </div>
-            <button class="btn btn--ghost" type="button" id="clear-custom-bank-btn">清除自訂題庫</button>
-          </div>
-
-          <div class="confirm-banner" id="clear-custom-confirm" hidden style="margin-top: var(--space-md)">
-            <span>確定要清除所有自訂匯入的題目嗎？內建 55 題不會受到影響。</span>
-            <div class="nav-btn-group">
-              <button class="btn" type="button" id="clear-custom-cancel">取消</button>
-              <button class="btn btn--primary" type="button" id="clear-custom-yes">確定清除</button>
-            </div>
-          </div>
-
-          <div class="dropzone" id="import-dropzone">
-            <p class="hint-text">拖曳檔案到此處，或點下方按鈕選擇官方轉換後的題庫檔案（支援 json 與 csv 格式）。</p>
-            <div class="nav-btn-group">
-              <label class="btn btn--primary" for="import-file-input">選擇題庫檔案</label>
-              <input class="visually-hidden" type="file" id="import-file-input" accept=".json,.csv,.txt">
-              <button class="btn" type="button" id="download-csv-sample-btn">下載試算表範本</button>
-              <button class="btn" type="button" id="download-json-sample-btn">下載 JSON 範本</button>
-            </div>
-          </div>
-
-          <div class="stack-sm">
-            <label class="field">
-              <span class="field__label">或直接貼上題庫內容（JSON 陣列或逗號分隔表格）</span>
-              <textarea class="textarea" id="import-paste-input" placeholder="貼上題庫內容後點擊「解析並匯入」…"></textarea>
-            </label>
-            <div class="nav-btn-group">
-              <button class="btn" type="button" id="import-paste-btn">解析並匯入貼上的內容</button>
-            </div>
-          </div>
-
-          <div class="feedback-banner" id="import-feedback" hidden role="status" aria-live="polite"></div>
-        </article>
-
-        <aside class="sheet sheet--muted" aria-label="雲端自動同步與進度備份">
-          <div class="bank-header">
-            <h2>手機電腦雲端自動同步</h2>
             <span class="tag" id="sync-status-tag">未啟用</span>
           </div>
 
           <div class="stack-sm">
-            <p class="hint-text">使用你的 GitHub 帳號私密筆記（Secret Gist）自動同步進度。在電腦和手機各貼一次同一組 Token，之後每次答題都會背景自動同步，不用下載檔案。</p>
+            <p class="hint-text">在電腦與手機各自貼上一次同一組 Token 並啟用，之後每次答題、收藏、錯題與模擬考成績都會在背景自動同步，完全不用重複下載檔案。</p>
 
             <label class="field">
-              <span class="field__label">GitHub Token（僅需勾選 gist 權限，僅存在此裝置）</span>
+              <span class="field__label">GitHub Token（僅需勾選 gist 權限，僅存在此裝置瀏覽器）</span>
               <input class="input" type="password" id="sync-token-input" placeholder="貼上 ghp_ 開頭的 Token" autocomplete="off">
             </label>
 
@@ -522,12 +488,20 @@
               <button class="btn btn--ghost" type="button" id="sync-disconnect-btn" hidden>中斷同步</button>
             </div>
 
-            <div class="feedback-banner" id="sync-feedback" hidden role="status" aria-live="polite"></div>
+            <p class="hint-text">
+              還沒有 Token？
+              <a href="https://github.com/settings/tokens/new?description=car-exam-sync&scopes=gist" target="_blank" rel="noopener noreferrer">點此前往 GitHub 產生專屬同步 Token</a>
+            </p>
 
-            <div class="field" style="padding-top: var(--space-sm); border-top: var(--rule-hair) solid var(--color-rule)">
-              <span class="field__label">手動備份與還原（選用）</span>
-              <p class="hint-text">官方題庫轉換腳本位於 tools/convert_thb_pdf.py；需要離線備份時也可手動匯出。</p>
-            </div>
+            <div class="feedback-banner" id="sync-feedback" hidden role="status" aria-live="polite"></div>
+          </div>
+        </article>
+
+        <aside class="sheet sheet--muted" aria-label="手動進度備份與題庫資訊">
+          <h2>手動進度備份（備用）</h2>
+          <div class="stack-sm">
+            <p class="hint-text" id="bank-count-summary">目前內建題庫：1,090 題官方文字標誌 ＋ 10 題危險感知影片（共 1,100 題）。</p>
+            <p class="hint-text">除了雲端自動同步外，也可以隨時將本機的考試日、錯題本、收藏與模擬考成績匯出成離線檔案保存，或從備份檔一鍵還原。</p>
 
             <div class="nav-btn-group">
               <button class="btn" type="button" id="export-backup-btn">匯出進度備份</button>
@@ -542,6 +516,6 @@
     </section>
   </main>
 
-  <script type="module" src="./js/app.js?v=20260627"></script>
+  <script type="module" src="./js/app.js?v=20260628"></script>
 </body>
 </html>
