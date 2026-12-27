@@ -5,13 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="2026 台灣汽車駕照筆試新制練習網站，支援 50 題模擬考、分類刷題、錯題本與官方題庫匯入。">
   <title>路考筆記｜2026 台灣汽車駕照筆試練習</title>
-  <link rel="preconnect" href="https://api.fontshare.com">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://api.fontshare.com/v2/css?f[]=ranade@400,500,600&display=swap" rel="stylesheet">
-  <link href="https://api.fontshare.com/v2/css?f[]=gambarino@400&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles/app.css?v=20260609">
+  <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500&family=Newsreader:opsz,wght@6..72,400&family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@600&family=Vollkorn:wght@600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles/app.css?v=20260617-terrazzo-garden">
 </head>
 <body>
   <header class="topbar">
@@ -47,8 +44,15 @@
     <section class="view-panel" data-panel="dashboard" aria-label="學習總覽儀表板">
       <div class="dash-head">
         <article class="sheet">
-          <h1 class="dash-title">考前倒數與每日進度</h1>
-          <p class="dash-subtitle">2026 台灣汽車駕照筆試新制專屬讀書本，練習進度自動儲存在本機瀏覽器。</p>
+          <div class="label-head">
+            <div>
+              <h1 class="dash-title">考前倒數與每日進度</h1>
+              <p class="dash-subtitle">2026 台灣汽車駕照筆試新制專屬讀書本，練習進度自動儲存在本機瀏覽器。</p>
+            </div>
+            <div class="dose-stamp" aria-hidden="true">
+              <span>2026 新制<br>85 分及格</span>
+            </div>
+          </div>
 
           <div class="countdown-hero">
             <span class="countdown-number num" id="countdown-days">0</span>
@@ -81,7 +85,7 @@
           </div>
         </article>
 
-        <aside class="sheet sheet--muted" aria-label="2026 汽車筆試新制規則">
+        <aside class="sheet sheet--ink" aria-label="2026 汽車筆試新制規則">
           <h2>2026 汽車筆試新制規則</h2>
           <ul class="rules-list">
             <li>
