@@ -555,7 +555,8 @@ function getMiniExamQuotas() {
 function sampleExamQuestions(totalCount, quotas) {
   const all = getAllQuestions();
   const usedIds = new Set();
-  const picked = [];
+  const scenarioPicked = [];
+  const normalPicked = [];
 
   for (const rule of quotas) {
     const pool = shuffleArray(
@@ -568,20 +569,23 @@ function sampleExamQuestions(totalCount, quotas) {
     const slice = pool.slice(0, rule.count);
     slice.forEach((q) => {
       usedIds.add(q.id);
-      picked.push(q);
+      if (rule.scenarioOnly) scenarioPicked.push(q);
+      else normalPicked.push(q);
     });
   }
 
   // 若任一架構題數不足（例如離線備用題庫），從剩餘題庫補足至目標題數
-  if (picked.length < totalCount) {
+  const currentTotal = scenarioPicked.length + normalPicked.length;
+  if (currentTotal < totalCount) {
     const extras = shuffleArray(all.filter((q) => !usedIds.has(q.id))).slice(
       0,
-      totalCount - picked.length
+      totalCount - currentTotal
     );
-    picked.push(...extras);
+    normalPicked.push(...extras);
   }
 
-  return shuffleArray(picked);
+  // 危險感知影片題固定排在最前面（彼此之間順序隨機），其餘一般選擇題隨機排在後方
+  return [...shuffleArray(scenarioPicked), ...shuffleArray(normalPicked)];
 }
 
 function startExam(totalCount, quotas, durationSec, modeLabel) {
@@ -1205,7 +1209,7 @@ function scheduleBackgroundPush(latestState) {
 
 async function loadOfficialQuestionBank() {
   try {
-    const res = await fetch("./data/official-questions.json?v=20260610", { cache: "no-cache" });
+    const res = await fetch("./data/official-questions.json?v=20260627", { cache: "no-cache" });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {

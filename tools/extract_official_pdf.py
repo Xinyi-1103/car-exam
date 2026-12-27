@@ -28,6 +28,8 @@ def clean_text(text: str) -> str:
     text = text.replace("\u3000", " ")
     text = re.sub(r"\s*\n\s*", "", text)
     text = re.sub(r" {2,}", " ", text)
+    cjk = r"\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e"
+    text = re.sub(rf"(?<=[{cjk}])[ \t]+(?=[{cjk}])", "", text)
     return text.strip()
 
 
