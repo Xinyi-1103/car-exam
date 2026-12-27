@@ -150,13 +150,17 @@
         <div class="explanation-box" id="warmup-explanation" hidden>
           <div class="explanation-box__title" id="warmup-exp-title"></div>
           <p class="explanation-box__body" id="warmup-exp-body"></p>
+          <div style="margin-top: var(--space-xs)">
+            <button class="btn" type="button" id="warmup-wrong-toggle-btn">猜對的？手動加入錯題本</button>
+          </div>
         </div>
 
         <div class="question-actions">
-          <span class="hint-text">鍵盤按 1 / 2 / 3 快速作答，答完按 Enter 換下一題</span>
+          <span class="hint-text">鍵盤按 1 / 2 / 3 作答，左右鍵或 Enter 切換題目</span>
           <div class="nav-btn-group">
+            <button class="btn" type="button" id="warmup-prev-btn">上一題</button>
             <button class="btn" type="button" id="goto-practice-btn">進入分類刷題</button>
-            <button class="btn btn--primary" type="button" id="warmup-next-btn">換下一題暖身</button>
+            <button class="btn btn--primary" type="button" id="warmup-next-btn">下一題</button>
           </div>
         </div>
       </article>
@@ -217,6 +221,9 @@
         <div class="explanation-box" id="practice-explanation" hidden>
           <div class="explanation-box__title" id="practice-exp-title"></div>
           <p class="explanation-box__body" id="practice-exp-body"></p>
+          <div style="margin-top: var(--space-xs)">
+            <button class="btn" type="button" id="practice-wrong-toggle-btn">猜對的？手動加入錯題本</button>
+          </div>
         </div>
 
         <div class="question-actions">
@@ -535,6 +542,6 @@
     </section>
   </main>
 
-  <script type="module" src="./js/app.js?v=20260619"></script>
+  <script type="module" src="./js/app.js?v=20260620"></script>
 </body>
 </html>

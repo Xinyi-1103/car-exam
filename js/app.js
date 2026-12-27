@@ -19,6 +19,7 @@ import {
   recordPracticeAnswer,
   recordExamResult,
   removeWrongId,
+  toggleWrongId,
   clearWrongIds,
   addCustomQuestions,
   clearCustomQuestions,
@@ -282,16 +283,21 @@ function renderWarmupQuestion() {
   });
 
   const expBox = document.getElementById("warmup-explanation");
+  const wrongToggleBtn = document.getElementById("warmup-wrong-toggle-btn");
   if (warmupSelected !== null) {
     const isCorrect = warmupSelected === q.answer;
+    const inWrongBook = appState.wrongIds.includes(q.id);
     document.getElementById("warmup-exp-title").textContent = isCorrect
       ? `答對了！正確答案為選項 ${q.answer + 1}`
       : `答錯了，正確答案為選項 ${q.answer + 1}（已自動收錄至錯題本）`;
     document.getElementById("warmup-exp-body").textContent = getExplanationText(q);
+    wrongToggleBtn.textContent = inWrongBook ? "已收錄於錯題本（點擊移出）" : "猜對的？手動加入錯題本";
     expBox.hidden = false;
   } else {
     expBox.hidden = true;
   }
+
+  document.getElementById("warmup-prev-btn").disabled = warmupIndex === 0;
 }
 
 function handleWarmupAnswer(idx) {
@@ -300,8 +306,9 @@ function handleWarmupAnswer(idx) {
   const q = all[warmupIndex % all.length];
   warmupSelected = idx;
   const nextIdx = (warmupIndex + 1) % all.length;
+  const latestFrontier = Math.max(Number(appState.warmupIndex) || 0, nextIdx);
   appState = recordPracticeAnswer(
-    { ...appState, warmupIndex: nextIdx },
+    { ...appState, warmupIndex: latestFrontier },
     q.id,
     idx === q.answer
   );
@@ -309,11 +316,19 @@ function handleWarmupAnswer(idx) {
   renderWarmupQuestion();
 }
 
+function prevWarmupQuestion() {
+  if (warmupIndex <= 0) return;
+  warmupIndex -= 1;
+  warmupSelected = null;
+  // 返回上一題不覆蓋最新進度 appState.warmupIndex，重開網站時仍從最新進度繼續
+  renderWarmupQuestion();
+}
+
 function nextWarmupQuestion() {
   const all = getAllQuestions();
   warmupIndex = (warmupIndex + 1) % all.length;
   warmupSelected = null;
-  if (appState.warmupIndex !== warmupIndex) {
+  if (warmupIndex > (Number(appState.warmupIndex) || 0)) {
     appState = { ...appState, warmupIndex };
     saveState(appState);
   }
@@ -455,12 +470,15 @@ function renderPracticeQuestion() {
   });
 
   const expBox = document.getElementById("practice-explanation");
+  const practiceWrongBtn = document.getElementById("practice-wrong-toggle-btn");
   if (selected !== null) {
     const isCorrect = selected === q.answer;
+    const inWrongBook = appState.wrongIds.includes(q.id);
     document.getElementById("practice-exp-title").textContent = isCorrect
       ? `答對了！正確答案為選項 ${q.answer + 1}`
       : `答錯了，正確答案為選項 ${q.answer + 1}（已自動收錄至錯題本）`;
     document.getElementById("practice-exp-body").textContent = getExplanationText(q);
+    practiceWrongBtn.textContent = inWrongBook ? "已收錄於錯題本（點擊移出）" : "猜對的？手動加入錯題本";
     expBox.hidden = false;
   } else {
     expBox.hidden = true;
@@ -1204,7 +1222,16 @@ async function init() {
     renderStats();
   });
 
+  document.getElementById("warmup-prev-btn").addEventListener("click", prevWarmupQuestion);
   document.getElementById("warmup-next-btn").addEventListener("click", nextWarmupQuestion);
+  document.getElementById("warmup-wrong-toggle-btn").addEventListener("click", () => {
+    const all = getAllQuestions();
+    const q = all[warmupIndex % all.length];
+    if (!q) return;
+    appState = toggleWrongId(appState, q.id);
+    renderStats();
+    renderWarmupQuestion();
+  });
   document.getElementById("goto-practice-btn").addEventListener("click", () => switchTab("practice"));
 
   // Practice controls
@@ -1219,6 +1246,13 @@ async function init() {
   });
 
   document.getElementById("practice-bookmark-btn").addEventListener("click", handleTogglePracticeBookmark);
+  document.getElementById("practice-wrong-toggle-btn").addEventListener("click", () => {
+    if (practiceList.length === 0) return;
+    const q = practiceList[practiceIndex];
+    appState = toggleWrongId(appState, q.id);
+    renderStats();
+    renderPracticeQuestion();
+  });
   document.getElementById("practice-prev-btn").addEventListener("click", prevPracticeQuestion);
   document.getElementById("practice-next-btn").addEventListener("click", nextPracticeQuestion);
   document.getElementById("practice-reset-filter-btn").addEventListener("click", () => {
@@ -1505,7 +1539,9 @@ async function init() {
     if (activeTab === "dashboard") {
       if (e.key === "1" || e.key === "2" || e.key === "3") {
         handleWarmupAnswer(Number(e.key) - 1);
-      } else if (e.key === "Enter" && warmupSelected !== null) {
+      } else if (e.key === "ArrowLeft") {
+        prevWarmupQuestion();
+      } else if (e.key === "ArrowRight" || (e.key === "Enter" && warmupSelected !== null)) {
         nextWarmupQuestion();
       }
     } else if (activeTab === "practice") {

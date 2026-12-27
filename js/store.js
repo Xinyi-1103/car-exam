@@ -123,6 +123,16 @@ export function removeWrongId(state, questionId) {
   return next;
 }
 
+export function toggleWrongId(state, questionId) {
+  const exists = state.wrongIds.includes(questionId);
+  const wrongIds = exists
+    ? state.wrongIds.filter((id) => id !== questionId)
+    : [...state.wrongIds, questionId];
+  const next = { ...state, wrongIds };
+  saveState(next);
+  return next;
+}
+
 export function clearWrongIds(state) {
   const next = { ...state, wrongIds: [] };
   saveState(next);
