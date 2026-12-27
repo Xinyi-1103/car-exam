@@ -31,6 +31,7 @@ import {
 
 let appState = loadState();
 let officialQuestions = [];
+let hazardVideoQuestions = [];
 
 // Warmup state (Dashboard)
 let warmupIndex = Number(appState.warmupIndex) || 0;
@@ -61,14 +62,30 @@ let isApplyingRemote = false;
 const VALID_TABS = ["dashboard", "practice", "exam", "bank"];
 
 function getAllQuestions() {
+  const hazardBank =
+    hazardVideoQuestions.length > 0
+      ? hazardVideoQuestions
+      : BUILTIN_QUESTIONS.filter((q) => q.type === "scenario");
+
   const base =
     officialQuestions.length > 0
-      ? [
-          ...officialQuestions,
-          ...BUILTIN_QUESTIONS.filter((q) => q.type === "scenario"),
-        ]
+      ? [...officialQuestions, ...hazardBank]
       : BUILTIN_QUESTIONS;
   return [...base, ...(appState.customQuestions || [])];
+}
+
+function getYoutubeEmbedUrl(url) {
+  if (!url) return null;
+  const m = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  return m ? `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0` : null;
+}
+
+function buildVideoMarkup(videoUrl) {
+  const yt = getYoutubeEmbedUrl(videoUrl);
+  if (yt) {
+    return `<div class="video-stage"><iframe src="${yt}" title="危險感知情境影片" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`;
+  }
+  return `<div class="video-stage"><video controls playsinline preload="metadata" src="${videoUrl}">您的瀏覽器不支援影片播放。</video></div>`;
 }
 
 function getExplanationText(q) {
@@ -79,16 +96,27 @@ function getExplanationText(q) {
 
 function renderMediaStage(stageEl, q) {
   if (!stageEl) return;
-  if (q.image) {
+  if (q.video) {
+    stageEl.innerHTML = buildVideoMarkup(q.video);
+    stageEl.className = "";
+    stageEl.hidden = false;
+  } else if (q.requiresVideo && !q.video) {
+    stageEl.innerHTML = `<div class="video-missing-notice">此危險感知題需要搭配官方影片檔才能作答，請將影片放入專案的 videos/ 資料夾或設定影片網址。</div>`;
+    stageEl.className = "";
+    stageEl.hidden = false;
+  } else if (q.image) {
     const imgs = [q.image, ...(q.extraImages || [])];
+    stageEl.className = "sign-stage";
     stageEl.innerHTML = imgs
       .map((src) => `<img class="question-img" src="${src}" alt="題目圖示" loading="lazy">`)
       .join("");
     stageEl.hidden = false;
   } else if (q.signKey) {
+    stageEl.className = "sign-stage";
     stageEl.innerHTML = renderSignMarkup(q.signKey);
     stageEl.hidden = false;
   } else {
+    stageEl.className = "sign-stage";
     stageEl.innerHTML = "";
     stageEl.hidden = true;
   }
@@ -481,31 +509,55 @@ function nextPracticeQuestion() {
 
 /* ==================== Mock Exam (Step 3) ==================== */
 
-function sampleExamQuestions(totalCount, scenarioCount) {
+const FULL_EXAM_QUOTAS = [
+  { category: "正確觀念與態度", count: 17 },
+  { category: "主動停讓文化", count: 10 },
+  { category: "安全駕駛能力", count: 18 },
+  { category: "危險感知能力", count: 5, scenarioOnly: true },
+];
+
+const MINI_EXAM_QUOTAS = [
+  { category: "正確觀念與態度", count: 3 },
+  { category: "主動停讓文化", count: 2 },
+  { category: "安全駕駛能力", count: 4 },
+  { category: "危險感知能力", count: 1, scenarioOnly: true },
+];
+
+function sampleExamQuestions(totalCount, quotas) {
   const all = getAllQuestions();
-  const scenarios = shuffleArray(all.filter((q) => q.type === "scenario"));
-  const normals = shuffleArray(all.filter((q) => q.type !== "scenario"));
+  const usedIds = new Set();
+  const picked = [];
 
-  const pickedScenarios = scenarios.slice(0, scenarioCount);
-  const neededNormals = Math.max(0, totalCount - pickedScenarios.length);
-  const pickedNormals = normals.slice(0, neededNormals);
+  for (const rule of quotas) {
+    const pool = shuffleArray(
+      all.filter((q) => {
+        if (usedIds.has(q.id)) return false;
+        if (rule.scenarioOnly) return q.type === "scenario" || q.category === rule.category;
+        return q.category === rule.category && q.type !== "scenario";
+      })
+    );
+    const slice = pool.slice(0, rule.count);
+    slice.forEach((q) => {
+      usedIds.add(q.id);
+      picked.push(q);
+    });
+  }
 
-  // 若一般題不足，補上剩餘情境題
-  let combined = [...pickedNormals, ...pickedScenarios];
-  if (combined.length < totalCount) {
-    const usedIds = new Set(combined.map((q) => q.id));
+  // 若任一架構題數不足（例如離線備用題庫），從剩餘題庫補足至目標題數
+  if (picked.length < totalCount) {
     const extras = shuffleArray(all.filter((q) => !usedIds.has(q.id))).slice(
       0,
-      totalCount - combined.length
+      totalCount - picked.length
     );
-    combined = [...combined, ...extras];
+    picked.push(...extras);
   }
-  return shuffleArray(combined);
+
+  return shuffleArray(picked);
 }
 
-function startExam(totalCount, scenarioCount, durationSec, modeLabel) {
+function startExam(totalCount, quotas, durationSec, modeLabel) {
   stopExamTimer();
-  const questions = sampleExamQuestions(totalCount, scenarioCount);
+  const questions = sampleExamQuestions(totalCount, quotas);
   lastExamReview = null;
   examSession = {
     modeLabel,
@@ -736,6 +788,54 @@ function renderExamResult() {
   document.getElementById("result-score-num").textContent = String(score);
   document.getElementById("result-summary-text").textContent =
     `共 ${total} 題，答對 ${correct} 題、答錯 ${wrongCount} 題，用時 ${formatTimeMMSS(durationSec)}。${wrongCount > 0 ? "所有錯題已自動收錄至錯題本。" : "太強了，全對過關！"}`;
+
+  // 各架構得分與弱點分析
+  const breakdownEl = document.getElementById("exam-category-breakdown");
+  breakdownEl.innerHTML = "";
+  const catOrder = ["正確觀念與態度", "主動停讓文化", "安全駕駛能力", "危險感知能力"];
+  const catStats = new Map();
+  questions.forEach((q) => {
+    const key = q.type === "scenario" ? "危險感知能力" : q.category;
+    if (!catStats.has(key)) catStats.set(key, { total: 0, correct: 0 });
+    const entry = catStats.get(key);
+    entry.total += 1;
+    if (answers[q.id] === q.answer) entry.correct += 1;
+  });
+
+  const sortedCats = [
+    ...catOrder.filter((c) => catStats.has(c)),
+    ...Array.from(catStats.keys()).filter((c) => !catOrder.includes(c)),
+  ];
+
+  sortedCats.forEach((cat) => {
+    const st = catStats.get(cat);
+    const pct = Math.round((st.correct / st.total) * 100);
+    const isWeak = pct < 85;
+
+    const card = document.createElement("div");
+    card.className = `cat-stat-card ${isWeak ? "is-weak" : ""}`;
+    card.innerHTML = `
+      <div class="cat-stat-card__top">
+        <span class="cat-stat-card__name">${cat}</span>
+        <span class="cat-stat-card__pct">${pct}%</span>
+      </div>
+      <div class="progress-track" aria-hidden="true">
+        <div class="progress-fill" style="transform: scaleX(${st.correct / st.total})"></div>
+      </div>
+      <div class="cat-stat-card__foot">
+        <span class="num">答對 ${st.correct} / ${st.total} 題${isWeak ? "（建議加強）" : "（已達標）"}</span>
+        <button class="btn btn--ghost" type="button" data-drill-cat="${cat}">刷此分類</button>
+      </div>
+    `;
+    card.querySelector("[data-drill-cat]").addEventListener("click", () => {
+      practiceCategory = cat;
+      practiceUnpracticedOnly = false;
+      document.getElementById("practice-unpracticed-toggle").checked = false;
+      rebuildPracticeList(true);
+      switchTab("practice");
+    });
+    breakdownEl.appendChild(card);
+  });
 
   document.getElementById("review-filter-wrong").setAttribute("aria-pressed", String(filterMode === "wrong"));
   document.getElementById("review-filter-all").setAttribute("aria-pressed", String(filterMode === "all"));
@@ -1060,13 +1160,26 @@ function scheduleBackgroundPush(latestState) {
 async function loadOfficialQuestionBank() {
   try {
     const res = await fetch("./data/official-questions.json?v=20260610", { cache: "no-cache" });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (Array.isArray(data) && data.length > 0) {
-      officialQuestions = data;
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        officialQuestions = data;
+      }
     }
   } catch {
     // 離線或找不到官方 JSON 時，維持內建備用題庫
+  }
+
+  try {
+    const vRes = await fetch("./data/hazard-videos.json?v=20260618", { cache: "no-cache" });
+    if (vRes.ok) {
+      const vData = await vRes.json();
+      if (Array.isArray(vData) && vData.length > 0) {
+        hazardVideoQuestions = vData;
+      }
+    }
+  } catch {
+    // 尚未匯入官方危險感知影片題庫時，自動使用內建 10 題文字情境題
   }
 }
 
@@ -1117,11 +1230,11 @@ async function init() {
 
   // Mock Exam controls
   document.getElementById("start-full-exam-btn").addEventListener("click", () => {
-    startExam(50, 5, 30 * 60, "50 題正式模擬考");
+    startExam(50, FULL_EXAM_QUOTAS, 30 * 60, "50 題正式模擬考");
   });
 
   document.getElementById("start-mini-exam-btn").addEventListener("click", () => {
-    startExam(10, 1, 6 * 60, "10 題快速小考");
+    startExam(10, MINI_EXAM_QUOTAS, 6 * 60, "10 題快速小考");
   });
 
   document.getElementById("exam-flag-btn").addEventListener("click", () => {

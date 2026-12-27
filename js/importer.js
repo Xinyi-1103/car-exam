@@ -116,17 +116,20 @@ function parseJsonBank(text) {
         ? "scenario"
         : "text";
 
-    valid.push({
+    const video = String(item.video || item.影片 || "").trim();
+    const record = {
       id: item.id ? String(item.id) : `custom-${Date.now()}-${idx}`,
       category,
-      type,
+      type: video ? "scenario" : type,
       question,
       options: options.slice(0, 3),
       answer,
       explanation:
         String(item.explanation || item.詳解 || "").trim() ||
         "此題由官方或自訂題庫匯入，建議搭配交通法規與防禦駕駛原則複習。",
-    });
+    };
+    if (video) record.video = video;
+    valid.push(record);
   });
 
   return { valid, invalidCount };

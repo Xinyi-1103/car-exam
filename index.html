@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500&family=Newsreader:opsz,wght@6..72,400&family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@600&family=Vollkorn:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles/app.css?v=20260617-terrazzo-garden">
+  <link rel="stylesheet" href="./styles/app.css?v=20260619-exam-quota">
 </head>
 <body>
   <header class="topbar">
@@ -247,8 +247,8 @@
 
           <ul class="rules-list">
             <li>
-              <span class="rules-list__key">抽題規則</span>
-              <span class="rules-list__val">45 題一般選擇 ＋ 5 題危險感知（共 50 題）</span>
+              <span class="rules-list__key">官方比例分層抽題</span>
+              <span class="rules-list__val">正確觀念 17 ＋ 主動停讓 10 ＋ 安全駕駛 18 ＋ 危險感知 5（共 50 題）</span>
             </li>
             <li>
               <span class="rules-list__key">配分與及格標準</span>
@@ -368,6 +368,16 @@
               <button class="btn btn--primary" type="button" id="result-retry-btn">再考一次</button>
             </div>
           </div>
+        </article>
+
+        <article class="sheet" aria-label="各架構正確率分析">
+          <div class="bank-header">
+            <div>
+              <h2>各架構得分與弱點分析</h2>
+              <p class="hint-text">低於 85% 的架構會標示為建議加強項目，可直接點擊前往該分類刷題。</p>
+            </div>
+          </div>
+          <div class="category-breakdown" id="exam-category-breakdown"></div>
         </article>
 
         <article class="sheet">
@@ -525,6 +535,6 @@
     </section>
   </main>
 
-  <script type="module" src="./js/app.js?v=20260611"></script>
+  <script type="module" src="./js/app.js?v=20260619"></script>
 </body>
 </html>
