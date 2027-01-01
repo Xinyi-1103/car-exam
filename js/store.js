@@ -23,6 +23,7 @@ const DEFAULT_STATE = {
   practicedIds: [],
   wrongIds: [],
   bookmarkIds: [],
+  notes: {},
   examHistory: [],
   customQuestions: [],
 };
@@ -214,6 +215,19 @@ export function toggleBookmark(state, questionId) {
     ? state.bookmarkIds.filter((id) => id !== questionId)
     : [...state.bookmarkIds, questionId];
   const next = { ...state, bookmarkIds };
+  saveState(next);
+  return next;
+}
+
+export function setQuestionNote(state, questionId, markdownText) {
+  const notes = { ...(state.notes || {}) };
+  const cleaned = String(markdownText || "").trim();
+  if (cleaned) {
+    notes[questionId] = cleaned;
+  } else {
+    delete notes[questionId];
+  }
+  const next = { ...state, notes };
   saveState(next);
   return next;
 }

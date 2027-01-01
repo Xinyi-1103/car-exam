@@ -1,5 +1,6 @@
 import { BUILTIN_QUESTIONS, CATEGORIES } from "./questions.js";
 import { renderSignMarkup } from "./signs.js";
+import { renderMarkdown } from "./markdown.js?v=20260629";
 import {
   loadSyncConfig,
   clearSyncConfig,
@@ -19,9 +20,10 @@ import {
   exportBackupJson,
   importBackupJson,
   toggleBookmark,
+  setQuestionNote,
   getTodayCount,
   getDaysUntilExam,
-} from "./store.js?v=20260621";
+} from "./store.js?v=20260629";
 
 let appState = loadState();
 let officialQuestions = [];
@@ -129,6 +131,150 @@ function appendOptionContent(btn, q, idx, optText) {
     textSpan.textContent = optText;
     btn.appendChild(textSpan);
   }
+}
+
+function mountNoteWidget(containerEl, questionId) {
+  if (!containerEl) return;
+  let editing = false;
+  let previewing = false;
+  let draft = (appState.notes && appState.notes[questionId]) || "";
+
+  function render() {
+    const saved = (appState.notes && appState.notes[questionId]) || "";
+    containerEl.innerHTML = "";
+
+    const box = document.createElement("div");
+    box.className = "note-box";
+
+    if (!editing) {
+      if (saved) {
+        const head = document.createElement("div");
+        head.className = "note-box__head";
+        head.innerHTML = `<span class="note-box__label">個人考點筆記</span>`;
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn btn--ghost";
+        editBtn.textContent = "編輯筆記";
+        editBtn.addEventListener("click", () => {
+          draft = saved;
+          editing = true;
+          previewing = false;
+          render();
+        });
+        head.appendChild(editBtn);
+
+        const mdDiv = document.createElement("div");
+        mdDiv.className = "note-markdown";
+        mdDiv.innerHTML = renderMarkdown(saved);
+
+        box.append(head, mdDiv);
+      } else {
+        const addBtn = document.createElement("button");
+        addBtn.type = "button";
+        addBtn.className = "btn btn--ghost";
+        addBtn.textContent = "＋ 新增個人筆記（支援 Markdown）";
+        addBtn.addEventListener("click", () => {
+          draft = "";
+          editing = true;
+          previewing = false;
+          render();
+        });
+        box.appendChild(addBtn);
+      }
+      containerEl.appendChild(box);
+      return;
+    }
+
+    // 編輯模式
+    const editor = document.createElement("div");
+    editor.className = "note-editor";
+
+    const tabs = document.createElement("div");
+    tabs.className = "note-editor__tabs";
+    tabs.innerHTML = `<span class="note-box__label">編輯個人筆記（支援 **粗體**、- 清單、&gt; 重點、### 標題）</span>`;
+
+    const modeGroup = document.createElement("div");
+    modeGroup.className = "nav-btn-group";
+    const writeTab = document.createElement("button");
+    writeTab.type = "button";
+    writeTab.className = "chip";
+    writeTab.setAttribute("aria-pressed", String(!previewing));
+    writeTab.textContent = "編輯";
+    writeTab.addEventListener("click", () => {
+      previewing = false;
+      render();
+    });
+
+    const previewTab = document.createElement("button");
+    previewTab.type = "button";
+    previewTab.className = "chip";
+    previewTab.setAttribute("aria-pressed", String(previewing));
+    previewTab.textContent = "預覽";
+    previewTab.addEventListener("click", () => {
+      previewing = true;
+      render();
+    });
+    modeGroup.append(writeTab, previewTab);
+    tabs.appendChild(modeGroup);
+    editor.appendChild(tabs);
+
+    if (!previewing) {
+      const textarea = document.createElement("textarea");
+      textarea.className = "textarea note-textarea";
+      textarea.value = draft;
+      textarea.placeholder = "例如：\n- **黃線（禁止停車）**：可臨停 3 分鐘，晚間 8 點至隔日 7 點可停車\n- **紅線（禁止臨停）**：24 小時不可臨停\n> 口訣：黃可臨停、紅不行";
+      textarea.addEventListener("input", (e) => {
+        draft = e.target.value;
+      });
+      editor.appendChild(textarea);
+      setTimeout(() => textarea.focus(), 0);
+    } else {
+      const prevDiv = document.createElement("div");
+      prevDiv.className = "note-markdown";
+      prevDiv.innerHTML = draft.trim()
+        ? renderMarkdown(draft)
+        : `<span class="hint-text">（目前沒有筆記內容）</span>`;
+      editor.appendChild(prevDiv);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "note-editor__actions";
+    const hint = document.createElement("span");
+    hint.className = "hint-text";
+    hint.textContent = "清空內容並儲存即可刪除筆記；會自動同步至雲端。";
+
+    const btnGroup = document.createElement("div");
+    btnGroup.className = "nav-btn-group";
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "btn btn--ghost";
+    cancelBtn.textContent = "取消";
+    cancelBtn.addEventListener("click", () => {
+      editing = false;
+      previewing = false;
+      render();
+    });
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "btn btn--primary";
+    saveBtn.textContent = "儲存筆記";
+    saveBtn.addEventListener("click", () => {
+      appState = setQuestionNote(appState, questionId, draft);
+      editing = false;
+      previewing = false;
+      render();
+    });
+
+    btnGroup.append(cancelBtn, saveBtn);
+    actions.append(hint, btnGroup);
+    editor.appendChild(actions);
+
+    box.appendChild(editor);
+    containerEl.appendChild(box);
+  }
+
+  render();
 }
 
 function getQuestionMap() {
@@ -282,8 +428,10 @@ function renderWarmupQuestion() {
       : `答錯了，正確答案為選項 ${q.answer + 1}（已自動收錄至錯題本）`;
     document.getElementById("warmup-exp-body").textContent = getExplanationText(q);
     wrongToggleBtn.textContent = inWrongBook ? "已收錄於錯題本（點擊移出）" : "猜對的？手動加入錯題本";
+    mountNoteWidget(document.getElementById("warmup-note-slot"), q.id);
     expBox.hidden = false;
   } else {
+    document.getElementById("warmup-note-slot").innerHTML = "";
     expBox.hidden = true;
   }
 
@@ -467,8 +615,10 @@ function renderPracticeQuestion() {
       : `答錯了，正確答案為選項 ${q.answer + 1}（已自動收錄至錯題本）`;
     document.getElementById("practice-exp-body").textContent = getExplanationText(q);
     practiceWrongBtn.textContent = inWrongBook ? "已收錄於錯題本（點擊移出）" : "猜對的？手動加入錯題本";
+    mountNoteWidget(document.getElementById("practice-note-slot"), q.id);
     expBox.hidden = false;
   } else {
+    document.getElementById("practice-note-slot").innerHTML = "";
     expBox.hidden = true;
   }
 
@@ -917,12 +1067,14 @@ function renderExamResult() {
       <div class="review-item__meta">你的作答：${chosenText}</div>
       <div class="review-item__meta"><strong>正確答案：${correctText}</strong></div>
       <div class="review-item__exp">說明：${getExplanationText(q)}</div>
+      <div class="note-slot" data-note-slot></div>
     `;
     div.querySelector("[data-review-wrong-toggle]").addEventListener("click", () => {
       appState = toggleWrongId(appState, q.id);
       renderStats();
       renderExamResult();
     });
+    mountNoteWidget(div.querySelector("[data-note-slot]"), q.id);
     listEl.appendChild(div);
   });
 }
@@ -994,12 +1146,14 @@ function renderWrongBook() {
       <div class="review-item__stem">${q.question}</div>
       <div class="review-item__meta"><strong>正確答案：選項 ${q.answer + 1}（${q.options[q.answer]}）</strong></div>
       <div class="review-item__exp">說明：${getExplanationText(q)}</div>
+      <div class="note-slot" data-note-slot></div>
     `;
     item.querySelector("[data-remove-wrong]").addEventListener("click", () => {
       appState = removeWrongId(appState, q.id);
       renderStats();
       renderWrongBook();
     });
+    mountNoteWidget(item.querySelector("[data-note-slot]"), q.id);
     listEl.appendChild(item);
   });
 }
@@ -1063,9 +1217,11 @@ function renderWrongDrillCard() {
       ? `答對了！你已經掌握這道題目。`
       : `還是答錯了，正確答案為選項 ${q.answer + 1}，建議再多看一次說明。`;
     document.getElementById("wrong-drill-exp-body").textContent = getExplanationText(q);
+    mountNoteWidget(document.getElementById("wrong-drill-note-slot"), q.id);
     expBox.hidden = false;
     removeBtn.hidden = !isCorrect;
   } else {
+    document.getElementById("wrong-drill-note-slot").innerHTML = "";
     expBox.hidden = true;
     removeBtn.hidden = true;
   }

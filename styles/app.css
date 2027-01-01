@@ -1202,6 +1202,120 @@ body {
   margin-top: var(--space-md);
 }
 
+/* ==================== Per-Question Markdown Notes ==================== */
+.note-slot {
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+.note-box {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.note-box__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.note-box__label {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-accent-deep);
+}
+
+.note-markdown {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-plate);
+  border: var(--rule-hair) solid var(--color-rule);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.note-markdown h3,
+.note-markdown h4,
+.note-markdown h5 {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: var(--text-md);
+  margin: var(--space-2xs) 0 0;
+  color: var(--color-ink);
+}
+
+.note-markdown ul,
+.note-markdown ol {
+  margin: 0;
+  padding-left: var(--space-lg);
+  display: grid;
+  gap: var(--space-2xs);
+}
+
+.note-markdown blockquote {
+  margin: 0;
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-accent-soft);
+  border-left: var(--rule-bar) solid var(--color-accent);
+  color: var(--color-ink);
+}
+
+.note-markdown code {
+  padding: 1px var(--space-2xs);
+  background: var(--color-paper-2);
+  font-family: var(--font-code);
+  font-size: var(--text-xs);
+}
+
+.note-markdown pre {
+  margin: 0;
+  padding: var(--space-sm);
+  background: var(--color-paper-2);
+  overflow-x: auto;
+}
+
+.note-markdown hr {
+  border: 0;
+  border-top: var(--rule-hair) solid var(--color-rule);
+  margin: var(--space-2xs) 0;
+}
+
+.note-markdown a {
+  color: var(--color-accent-deep);
+  text-decoration: underline;
+}
+
+.note-editor {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.note-editor__tabs {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.note-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.note-textarea {
+  min-height: 96px;
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+}
+
 @media (max-width: 56rem) {
   .exam-lobby-grid,
   .exam-layout,

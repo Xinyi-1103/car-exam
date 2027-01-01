@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500&family=Newsreader:opsz,wght@6..72,400&family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@600&family=Vollkorn:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles/app.css?v=20260619-exam-quota">
+  <link rel="stylesheet" href="./styles/app.css?v=20260629-notes">
 </head>
 <body>
   <header class="topbar">
@@ -154,6 +154,7 @@
           <div style="margin-top: var(--space-xs)">
             <button class="btn" type="button" id="warmup-wrong-toggle-btn">猜對的？手動加入錯題本</button>
           </div>
+          <div class="note-slot" id="warmup-note-slot"></div>
         </div>
 
         <div class="question-actions">
@@ -225,6 +226,7 @@
           <div style="margin-top: var(--space-xs)">
             <button class="btn" type="button" id="practice-wrong-toggle-btn">猜對的？手動加入錯題本</button>
           </div>
+          <div class="note-slot" id="practice-note-slot"></div>
         </div>
 
         <div class="question-actions">
@@ -441,6 +443,7 @@
         <div class="explanation-box" id="wrong-drill-explanation" hidden>
           <div class="explanation-box__title" id="wrong-drill-exp-title"></div>
           <p class="explanation-box__body" id="wrong-drill-exp-body"></p>
+          <div class="note-slot" id="wrong-drill-note-slot"></div>
         </div>
 
         <div class="question-actions">
@@ -516,6 +519,6 @@
     </section>
   </main>
 
-  <script type="module" src="./js/app.js?v=20260628"></script>
+  <script type="module" src="./js/app.js?v=20260629"></script>
 </body>
 </html>
