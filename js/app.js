@@ -136,7 +136,6 @@ function appendOptionContent(btn, q, idx, optText) {
 function mountNoteWidget(containerEl, questionId) {
   if (!containerEl) return;
   let editing = false;
-  let previewing = false;
   let draft = (appState.notes && appState.notes[questionId]) || "";
 
   function render() {
@@ -158,7 +157,6 @@ function mountNoteWidget(containerEl, questionId) {
         editBtn.addEventListener("click", () => {
           draft = saved;
           editing = true;
-          previewing = false;
           render();
         });
         head.appendChild(editBtn);
@@ -176,7 +174,6 @@ function mountNoteWidget(containerEl, questionId) {
         addBtn.addEventListener("click", () => {
           draft = "";
           editing = true;
-          previewing = false;
           render();
         });
         box.appendChild(addBtn);
@@ -185,57 +182,54 @@ function mountNoteWidget(containerEl, questionId) {
       return;
     }
 
-    // 編輯模式
+    // 雙欄即時預覽編輯模式（左編輯／右預覽，窄螢幕自動改為上下並排）
     const editor = document.createElement("div");
     editor.className = "note-editor";
 
-    const tabs = document.createElement("div");
-    tabs.className = "note-editor__tabs";
-    tabs.innerHTML = `<span class="note-box__label">編輯個人筆記（支援 **粗體**、- 清單、&gt; 重點、### 標題）</span>`;
+    const topHint = document.createElement("span");
+    topHint.className = "note-box__label";
+    topHint.textContent = "編輯個人筆記（支援 **粗體**、- 清單、> 重點、### 標題）";
+    editor.appendChild(topHint);
 
-    const modeGroup = document.createElement("div");
-    modeGroup.className = "nav-btn-group";
-    const writeTab = document.createElement("button");
-    writeTab.type = "button";
-    writeTab.className = "chip";
-    writeTab.setAttribute("aria-pressed", String(!previewing));
-    writeTab.textContent = "編輯";
-    writeTab.addEventListener("click", () => {
-      previewing = false;
-      render();
-    });
+    const split = document.createElement("div");
+    split.className = "note-split";
 
-    const previewTab = document.createElement("button");
-    previewTab.type = "button";
-    previewTab.className = "chip";
-    previewTab.setAttribute("aria-pressed", String(previewing));
-    previewTab.textContent = "預覽";
-    previewTab.addEventListener("click", () => {
-      previewing = true;
-      render();
-    });
-    modeGroup.append(writeTab, previewTab);
-    tabs.appendChild(modeGroup);
-    editor.appendChild(tabs);
+    // 左欄：輸入框
+    const leftPane = document.createElement("div");
+    leftPane.className = "note-pane";
+    const leftTitle = document.createElement("span");
+    leftTitle.className = "note-pane__title";
+    leftTitle.textContent = "Markdown 編輯";
+    const textarea = document.createElement("textarea");
+    textarea.className = "textarea note-textarea";
+    textarea.value = draft;
+    textarea.placeholder =
+      "例如：\n- **黃線（禁止停車）**：可臨停 3 分鐘，晚間 8 點至隔日 7 點可停車\n- **紅線（禁止臨停）**：24 小時不可臨停\n> 口訣：黃可臨停、紅不行";
+    leftPane.append(leftTitle, textarea);
 
-    if (!previewing) {
-      const textarea = document.createElement("textarea");
-      textarea.className = "textarea note-textarea";
-      textarea.value = draft;
-      textarea.placeholder = "例如：\n- **黃線（禁止停車）**：可臨停 3 分鐘，晚間 8 點至隔日 7 點可停車\n- **紅線（禁止臨停）**：24 小時不可臨停\n> 口訣：黃可臨停、紅不行";
-      textarea.addEventListener("input", (e) => {
-        draft = e.target.value;
-      });
-      editor.appendChild(textarea);
-      setTimeout(() => textarea.focus(), 0);
-    } else {
-      const prevDiv = document.createElement("div");
-      prevDiv.className = "note-markdown";
-      prevDiv.innerHTML = draft.trim()
+    // 右欄：即時預覽
+    const rightPane = document.createElement("div");
+    rightPane.className = "note-pane";
+    const rightTitle = document.createElement("span");
+    rightTitle.className = "note-pane__title";
+    rightTitle.textContent = "即時預覽";
+    const previewDiv = document.createElement("div");
+    previewDiv.className = "note-markdown";
+    const updatePreview = () => {
+      previewDiv.innerHTML = draft.trim()
         ? renderMarkdown(draft)
-        : `<span class="hint-text">（目前沒有筆記內容）</span>`;
-      editor.appendChild(prevDiv);
-    }
+        : `<span class="hint-text">在左側輸入 Markdown 語法，這裡會即時顯示排版結果…</span>`;
+    };
+    updatePreview();
+    rightPane.append(rightTitle, previewDiv);
+
+    textarea.addEventListener("input", (e) => {
+      draft = e.target.value;
+      updatePreview();
+    });
+
+    split.append(leftPane, rightPane);
+    editor.appendChild(split);
 
     const actions = document.createElement("div");
     actions.className = "note-editor__actions";
@@ -251,7 +245,6 @@ function mountNoteWidget(containerEl, questionId) {
     cancelBtn.textContent = "取消";
     cancelBtn.addEventListener("click", () => {
       editing = false;
-      previewing = false;
       render();
     });
 
@@ -262,7 +255,6 @@ function mountNoteWidget(containerEl, questionId) {
     saveBtn.addEventListener("click", () => {
       appState = setQuestionNote(appState, questionId, draft);
       editing = false;
-      previewing = false;
       render();
     });
 
@@ -272,6 +264,7 @@ function mountNoteWidget(containerEl, questionId) {
 
     box.appendChild(editor);
     containerEl.appendChild(box);
+    setTimeout(() => textarea.focus(), 0);
   }
 
   render();
