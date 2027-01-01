@@ -1,6 +1,6 @@
 import { BUILTIN_QUESTIONS, CATEGORIES } from "./questions.js";
 import { renderSignMarkup } from "./signs.js";
-import { renderMarkdown } from "./markdown.js?v=20260629";
+import { renderMarkdown } from "./markdown.js?v=20260701";
 import {
   loadSyncConfig,
   clearSyncConfig,
@@ -188,8 +188,11 @@ function mountNoteWidget(containerEl, questionId) {
 
     const topHint = document.createElement("span");
     topHint.className = "note-box__label";
-    topHint.textContent = "編輯個人筆記（支援 **粗體**、- 清單、> 重點、### 標題）";
+    topHint.textContent = "編輯個人筆記（按 Tab 縮排、Shift+Tab 反縮排，或點下方快捷按鈕）";
     editor.appendChild(topHint);
+
+    const toolbar = document.createElement("div");
+    toolbar.className = "note-toolbar";
 
     const split = document.createElement("div");
     split.className = "note-split";
@@ -204,7 +207,7 @@ function mountNoteWidget(containerEl, questionId) {
     textarea.className = "textarea note-textarea";
     textarea.value = draft;
     textarea.placeholder =
-      "例如：\n- **黃線（禁止停車）**：可臨停 3 分鐘，晚間 8 點至隔日 7 點可停車\n- **紅線（禁止臨停）**：24 小時不可臨停\n> 口訣：黃可臨停、紅不行";
+      "# 主標題\n## 次標題\n- **黃線**：==可臨停 3 分鐘==\n  - 晚間 8 點至隔日 7 點可停車\n| 標線 | 規定 |\n| --- | --- |\n| 黃線 | 禁止停車 |";
     leftPane.append(leftTitle, textarea);
 
     // 右欄：即時預覽
@@ -223,11 +226,99 @@ function mountNoteWidget(containerEl, questionId) {
     updatePreview();
     rightPane.append(rightTitle, previewDiv);
 
-    textarea.addEventListener("input", (e) => {
-      draft = e.target.value;
+    const syncDraftFromTextarea = () => {
+      draft = textarea.value;
       updatePreview();
+    };
+
+    const wrapSelection = (before, after, fallback = "文字") => {
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const selected = textarea.value.slice(start, end) || fallback;
+      textarea.setRangeText(`${before}${selected}${after}`, start, end, "select");
+      textarea.focus();
+      syncDraftFromTextarea();
+    };
+
+    const prefixCurrentLines = (prefix) => {
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const val = textarea.value;
+      const lineStart = val.lastIndexOf("\n", start - 1) + 1;
+      const lineEndIdx = val.indexOf("\n", end);
+      const lineEnd = lineEndIdx === -1 ? val.length : lineEndIdx;
+      const block = val.slice(lineStart, lineEnd);
+      const updated = block
+        .split("\n")
+        .map((ln) => `${prefix}${ln}`)
+        .join("\n");
+      textarea.setRangeText(updated, lineStart, lineEnd, "end");
+      textarea.focus();
+      syncDraftFromTextarea();
+    };
+
+    const outdentCurrentLines = () => {
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const val = textarea.value;
+      const lineStart = val.lastIndexOf("\n", start - 1) + 1;
+      const lineEndIdx = val.indexOf("\n", end);
+      const lineEnd = lineEndIdx === -1 ? val.length : lineEndIdx;
+      const block = val.slice(lineStart, lineEnd);
+      const updated = block
+        .split("\n")
+        .map((ln) => ln.replace(/^(\t|  | )/, ""))
+        .join("\n");
+      textarea.setRangeText(updated, lineStart, lineEnd, "end");
+      textarea.focus();
+      syncDraftFromTextarea();
+    };
+
+    const insertSnippet = (snippet) => {
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const needNewline = start > 0 && textarea.value[start - 1] !== "\n" ? "\n" : "";
+      textarea.setRangeText(`${needNewline}${snippet}`, start, end, "end");
+      textarea.focus();
+      syncDraftFromTextarea();
+    };
+
+    const toolDefs = [
+      { label: "H1", action: () => prefixCurrentLines("# ") },
+      { label: "H2", action: () => prefixCurrentLines("## ") },
+      { label: "H3", action: () => prefixCurrentLines("### ") },
+      { label: "粗體", action: () => wrapSelection("**", "**", "重點") },
+      { label: "螢光筆", action: () => wrapSelection("==", "==", "必考重點") },
+      { label: "清單", action: () => prefixCurrentLines("- ") },
+      { label: "待辦", action: () => prefixCurrentLines("- [ ] ") },
+      { label: "縮排", action: () => prefixCurrentLines("  ") },
+      { label: "反縮排", action: () => outdentCurrentLines() },
+      { label: "引言", action: () => prefixCurrentLines("> ") },
+      {
+        label: "表格",
+        action: () => insertSnippet("| 項目 | 規定 |\n| --- | --- |\n| 內容 | 說明 |\n"),
+      },
+    ];
+
+    toolDefs.forEach((tool) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "note-tool-btn";
+      b.textContent = tool.label;
+      b.addEventListener("click", tool.action);
+      toolbar.appendChild(b);
     });
 
+    textarea.addEventListener("input", syncDraftFromTextarea);
+    textarea.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        if (e.shiftKey) outdentCurrentLines();
+        else prefixCurrentLines("  ");
+      }
+    });
+
+    editor.appendChild(toolbar);
     split.append(leftPane, rightPane);
     editor.appendChild(split);
 
