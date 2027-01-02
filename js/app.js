@@ -49,6 +49,7 @@ let lastExamReview = null; // { questions, answers, score, correct, total, passe
 
 // Wrong Book drill state
 let wrongDrill = null; // { ids, index, selected }
+let wrongDrillShowNote = true;
 
 // Cloud sync state
 let syncCfg = loadSyncConfig();
@@ -1294,6 +1295,9 @@ function renderWrongDrillCard() {
 
   const expBox = document.getElementById("wrong-drill-explanation");
   const removeBtn = document.getElementById("wrong-drill-remove-btn");
+  const noteSlot = document.getElementById("wrong-drill-note-slot");
+  const showNoteToggle = document.getElementById("wrong-drill-show-note-toggle");
+  if (showNoteToggle) showNoteToggle.checked = wrongDrillShowNote;
 
   if (wrongDrill.selected !== null) {
     const isCorrect = wrongDrill.selected === q.answer;
@@ -1301,13 +1305,19 @@ function renderWrongDrillCard() {
       ? `答對了！你已經掌握這道題目。`
       : `還是答錯了，正確答案為選項 ${q.answer + 1}，建議再多看一次說明。`;
     document.getElementById("wrong-drill-exp-body").textContent = getExplanationText(q);
-    mountNoteWidget(document.getElementById("wrong-drill-note-slot"), q.id);
     expBox.hidden = false;
     removeBtn.hidden = !isCorrect;
   } else {
-    document.getElementById("wrong-drill-note-slot").innerHTML = "";
     expBox.hidden = true;
     removeBtn.hidden = true;
+  }
+
+  if (wrongDrillShowNote || wrongDrill.selected !== null) {
+    noteSlot.hidden = false;
+    mountNoteWidget(noteSlot, q.id);
+  } else {
+    noteSlot.innerHTML = "";
+    noteSlot.hidden = true;
   }
 }
 
@@ -1565,6 +1575,10 @@ async function init() {
 
   // Wrong Book controls
   document.getElementById("start-wrong-drill-btn").addEventListener("click", startWrongDrill);
+  document.getElementById("wrong-drill-show-note-toggle").addEventListener("change", (e) => {
+    wrongDrillShowNote = e.target.checked;
+    renderWrongDrillCard();
+  });
   document.getElementById("exit-wrong-drill-btn").addEventListener("click", () => {
     wrongDrill = null;
     renderWrongBook();

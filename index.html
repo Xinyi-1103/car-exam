@@ -433,7 +433,13 @@
             <span class="tag tag--accent" id="wrong-drill-category">錯題重刷</span>
             <span class="tag num" id="wrong-drill-counter">1 / 1</span>
           </div>
-          <button class="btn btn--ghost" type="button" id="exit-wrong-drill-btn">結束重刷</button>
+          <div class="nav-btn-group">
+            <label class="check-toggle">
+              <input type="checkbox" id="wrong-drill-show-note-toggle" checked>
+              <span>顯示個人筆記</span>
+            </label>
+            <button class="btn btn--ghost" type="button" id="exit-wrong-drill-btn">結束重刷</button>
+          </div>
         </div>
 
         <div class="sign-stage" id="wrong-drill-sign" hidden></div>
@@ -443,8 +449,9 @@
         <div class="explanation-box" id="wrong-drill-explanation" hidden>
           <div class="explanation-box__title" id="wrong-drill-exp-title"></div>
           <p class="explanation-box__body" id="wrong-drill-exp-body"></p>
-          <div class="note-slot" id="wrong-drill-note-slot"></div>
         </div>
+
+        <div class="note-slot" id="wrong-drill-note-slot" hidden></div>
 
         <div class="question-actions">
           <button class="btn" type="button" id="wrong-drill-remove-btn" hidden>這題已學會，移出錯題本</button>
@@ -519,6 +526,6 @@
     </section>
   </main>
 
-  <script type="module" src="./js/app.js?v=20260701"></script>
+  <script type="module" src="./js/app.js?v=20260702"></script>
 </body>
 </html>
